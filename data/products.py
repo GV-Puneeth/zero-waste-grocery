@@ -50,6 +50,7 @@ class ProductSpec:
             base_price=self.selling_price,
             shelf_life_days=self.shelf_life_days,
             storage_temp_zone=self.storage_temp_zone,
+            reorder_cycle_days=self.reorder_cycle_days,
         )
 
 
@@ -356,6 +357,7 @@ def get_stores_df() -> pd.DataFrame:
                 "neighborhood": store.neighborhood,
                 "store_format": store.store_format,
                 "demand_multiplier": store.demand_multiplier,
+                "reorder_bias": store.reorder_bias,
             }
             for store in MYSURU_STORES
         ]
@@ -378,6 +380,7 @@ def get_products_df() -> pd.DataFrame:
                 "shelf_life_days": item.shelf_life_days,
                 "storage_requirements": item.storage_requirements,
                 "storage_temp_zone": item.storage_temp_zone,
+                "reorder_cycle_days": item.reorder_cycle_days,
             }
             for item in PRODUCT_CATALOG
         ]

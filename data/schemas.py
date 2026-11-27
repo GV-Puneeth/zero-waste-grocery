@@ -21,6 +21,7 @@ class ProductRecord:
     base_price: float
     shelf_life_days: int
     storage_temp_zone: str = "chilled"
+    reorder_cycle_days: int = 3
 
 
 @dataclass(frozen=True)

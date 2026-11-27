@@ -457,3 +457,52 @@ def build_expiry_timeline_chart(risk_df: pd.DataFrame | None = None) -> go.Figur
         margin=dict(l=20, r=20, t=50, b=20),
     )
     return fig
+
+
+def build_scenario_comparison_chart(comparison_df: pd.DataFrame | None = None) -> go.Figure:
+    """Compare average stockout probability by product: No-Replenishment vs Policy-Replenishment."""
+    if comparison_df is None or comparison_df.empty or "product_name" not in comparison_df.columns:
+        return _empty_figure(
+            "Scenario Comparison: Stockout Probability",
+            "Product",
+            "Avg Stockout Probability",
+        )
+
+    grouped = (
+        comparison_df.groupby("product_name", as_index=False)
+        .agg(
+            no_repl_stockout_prob=("no_repl_stockout_prob", "mean"),
+            policy_stockout_prob=("policy_stockout_prob", "mean"),
+        )
+        .sort_values("no_repl_stockout_prob", ascending=False)
+    )
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            name="No Replenishment",
+            x=grouped["product_name"].tolist(),
+            y=grouped["no_repl_stockout_prob"].tolist(),
+            marker_color="#95a5a6",
+            hovertemplate="<b>%{x}</b><br>No Replenishment: %{y:.1%}<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            name="Policy-Based Replenishment",
+            x=grouped["product_name"].tolist(),
+            y=grouped["policy_stockout_prob"].tolist(),
+            marker_color="#2ecc71",
+            hovertemplate="<b>%{x}</b><br>Policy Replenishment: %{y:.1%}<extra></extra>",
+        )
+    )
+    fig.update_yaxes(tickformat=".0%", range=[0, 1.05])
+    fig.update_layout(
+        title="7-Day Stockout Probability by Product: No-Replenishment vs Policy-Based Replenishment",
+        xaxis_title="Product",
+        yaxis_title="Average Stockout Probability",
+        barmode="group",
+        template="plotly_white",
+        margin=dict(l=20, r=20, t=50, b=20),
+    )
+    return fig

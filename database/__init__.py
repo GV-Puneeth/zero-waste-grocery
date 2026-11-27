@@ -11,6 +11,7 @@ from database.db import (
     load_latest_forecast_run,
     load_latest_forecasts_df,
     load_latest_risk_assessments,
+    load_latest_scenario_comparisons,
     load_nearing_expiry_batches_df,
     load_observed_daily_sales_df,
     load_observed_forecast_inputs,
@@ -22,6 +23,7 @@ from database.db import (
     save_7day_forecasts,
     save_forecast_run,
     save_risk_assessments,
+    save_scenario_comparisons,
     save_simulation_to_db,
 )
 from database.repository import ZeroWasteRepository
@@ -40,6 +42,7 @@ __all__ = [
     "load_latest_forecast_run",
     "load_latest_forecasts_df",
     "load_latest_risk_assessments",
+    "load_latest_scenario_comparisons",
     "load_nearing_expiry_batches_df",
     "load_observed_daily_sales_df",
     "load_observed_forecast_inputs",
@@ -51,5 +54,6 @@ __all__ = [
     "save_7day_forecasts",
     "save_forecast_run",
     "save_risk_assessments",
+    "save_scenario_comparisons",
     "save_simulation_to_db",
 ]

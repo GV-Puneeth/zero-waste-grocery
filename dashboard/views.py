@@ -17,6 +17,7 @@ from dashboard.charts import (
     build_product_forecast_chart,
     build_product_spoilage_chart,
     build_risk_distribution_chart,
+    build_scenario_comparison_chart,
     build_spoilage_risk_chart,
     build_store_forecast_chart,
     build_store_inventory_chart,
@@ -32,12 +33,14 @@ from database.db import (
     load_latest_forecast_run,
     load_latest_forecasts_df,
     load_latest_risk_assessments,
+    load_latest_scenario_comparisons,
     load_observed_sales_detail_df,
     load_risk_run_metadata,
     load_stores_df,
 )
 from forecasting.predict import generate_seven_day_forecasts
 from forecasting.train import train_quantile_forecaster
+from risk_engine.pipeline import run_monte_carlo_scenario_comparison
 
 
 def _ensure_data_ready(db: DatabaseConnection, settings: Settings) -> None:
@@ -251,17 +254,151 @@ def _render_demand_forecasting(
         st.dataframe(prod_summary, hide_index=True)
 
 
-def _render_spoilage_risk(snapshot: dict[str, Any], lookahead_days: int) -> None:
-    """Render observable inventory lots nearing expiry without simulated/fake scores."""
-    st.header("Perishables Expiry Monitor")
-    st.info(
-        "Monte Carlo spoilage risk scoring and AI mitigation agents are scheduled for later phases. "
-        "Showing actual observable inventory lots nearing expiration."
+def _render_spoilage_risk(
+    db: DatabaseConnection,
+    snapshot: dict[str, Any],
+    selected_store_id: str | None,
+    lookahead_days: int,
+) -> None:
+    """Render Phase 4 Monte Carlo spoilage/stockout risk and replenishment scenario comparison."""
+    st.header("Monte Carlo Spoilage & Stockout Risk Engine")
+    st.caption(
+        "Evaluates 1,000+ FEFO inventory trajectories over a 7-day LightGBM quantile forecast horizon, "
+        "comparing No-Replenishment vs Policy-Based Replenishment on identical demand samples "
+        "(strictly observed inputs only)."
     )
+
+    ctrl_col1, ctrl_col2 = st.columns([3, 1])
+    meta = load_risk_run_metadata(db, scenario="policy_replenishment")
+    with ctrl_col1:
+        if meta is not None:
+            st.success(
+                f"Latest Risk Run: `{meta['run_id']}` | "
+                f"Simulations: `{int(meta['simulation_count']):,}` | "
+                f"Active Scenario: `{meta.get('scenario', 'policy_replenishment')}`"
+            )
+        else:
+            st.warning("No Monte Carlo risk run found yet. Click the button to run paired scenario simulations.")
+    with ctrl_col2:
+        if st.button("Run Risk Simulation", type="primary"):
+            with st.spinner("Simulating No-Replenishment and Policy-Replenishment scenarios across 84 pairs..."):
+                run_monte_carlo_scenario_comparison(db_path=db.db_path, n_simulations=1_000, seed=42)
+            st.rerun()
+
     expiring_df = snapshot["nearing_expiry_df"]
-    st.plotly_chart(build_spoilage_risk_chart(expiring_df))
-    st.subheader(f"Active Lots Expiring Within {lookahead_days} Days")
-    st.dataframe(expiring_df, hide_index=True)
+    if meta is None:
+        st.plotly_chart(build_spoilage_risk_chart(expiring_df))
+        st.subheader(f"Active Lots Expiring Within {lookahead_days} Days")
+        st.dataframe(expiring_df, hide_index=True)
+        return
+
+    filter_col1, filter_col2, filter_col3 = st.columns(3)
+    scenario_options = {
+        "Policy-Based Replenishment (Realistic)": "policy_replenishment",
+        "No Replenishment (Baseline Upper Bound)": "no_replenishment",
+    }
+    with filter_col1:
+        selected_scenario_label = st.selectbox("Inventory Scenario", options=list(scenario_options.keys()), index=0)
+    selected_scenario = scenario_options[selected_scenario_label]
+
+    categories = ["All Categories"] + sorted(snapshot["products_df"]["category"].unique().tolist())
+    with filter_col2:
+        selected_cat_label = st.selectbox("Product Category", options=categories, index=0)
+    selected_category = None if selected_cat_label == "All Categories" else selected_cat_label
+
+    with filter_col3:
+        selected_risk_levels = st.multiselect(
+            "Risk Tier Filter",
+            options=["RED", "ORANGE", "YELLOW", "GREEN"],
+            default=["RED", "ORANGE", "YELLOW", "GREEN"],
+        )
+
+    risk_df = load_latest_risk_assessments(
+        db,
+        store_id=selected_store_id,
+        category=selected_category,
+        scenario=selected_scenario,
+    )
+    if selected_risk_levels and not risk_df.empty:
+        risk_df = risk_df[risk_df["risk_category"].isin(selected_risk_levels)]
+
+    comparison_df = load_latest_scenario_comparisons(
+        db,
+        store_id=selected_store_id,
+        category=selected_category,
+    )
+
+    if not comparison_df.empty:
+        st.subheader("Scenario Impact Summary (Identical Monte Carlo Demand Samples)")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric(
+            "Avg Stockout Prob (Policy)",
+            f"{comparison_df['policy_stockout_prob'].mean() * 100:.1f}%",
+            delta=f"-{comparison_df['stockout_prob_reduction'].mean() * 100:.1f} pp vs No-Repl",
+            delta_color="inverse",
+        )
+        c2.metric(
+            "Avg Spoilage Prob (Policy)",
+            f"{comparison_df['policy_spoilage_prob'].mean() * 100:.1f}%",
+            delta=f"{comparison_df['spoilage_prob_delta'].mean() * 100:+.1f} pp vs No-Repl",
+            delta_color="inverse",
+        )
+        c3.metric(
+            "Lost Revenue Saved (7d)",
+            f"₹{comparison_df['lost_revenue_saved'].sum():,.0f}",
+            delta=f"Policy Lost: ₹{comparison_df['policy_lost_revenue'].sum():,.0f}",
+            delta_color="normal",
+        )
+        c4.metric(
+            "Net Risk Exposure Saved",
+            f"₹{comparison_df['net_exposure_reduction'].sum():,.0f}",
+            delta=f"Scheduled: {comparison_df['scheduled_receipt_units'].sum():,.0f} units",
+            delta_color="off",
+        )
+
+    if not risk_df.empty:
+        k1, k2, k3, k4, k5, k6 = st.columns(6)
+        k1.metric("RED Pairs", int((risk_df["risk_category"] == "RED").sum()))
+        k2.metric("ORANGE Pairs", int((risk_df["risk_category"] == "ORANGE").sum()))
+        k3.metric("YELLOW Pairs", int((risk_df["risk_category"] == "YELLOW").sum()))
+        k4.metric("GREEN Pairs", int((risk_df["risk_category"] == "GREEN").sum()))
+        k5.metric("Expected Spoilage Cost", f"₹{risk_df['expected_spoilage_cost'].sum():,.0f}")
+        k6.metric("Expected Lost Revenue", f"₹{risk_df['expected_lost_revenue'].sum():,.0f}")
+
+    tab_risk, tab_comp, tab_lots = st.tabs(
+        [
+            "Active Scenario Risk Analysis",
+            "No-Replenishment vs Policy Comparison",
+            f"Observable Expiring Lots (≤{lookahead_days}d)",
+        ]
+    )
+
+    with tab_risk:
+        r_col1, r_col2 = st.columns(2)
+        with r_col1:
+            st.plotly_chart(build_risk_distribution_chart(risk_df))
+        with r_col2:
+            st.plotly_chart(build_store_risk_chart(risk_df))
+
+        r_col3, r_col4 = st.columns(2)
+        with r_col3:
+            st.plotly_chart(build_product_spoilage_chart(risk_df))
+        with r_col4:
+            st.plotly_chart(build_financial_risk_chart(risk_df))
+
+        st.plotly_chart(build_expiry_timeline_chart(risk_df))
+        st.dataframe(risk_df, hide_index=True)
+
+    with tab_comp:
+        if comparison_df.empty:
+            st.info("Run the latest paired simulation to generate scenario comparison metrics.")
+        else:
+            st.plotly_chart(build_scenario_comparison_chart(comparison_df))
+            st.dataframe(comparison_df, hide_index=True)
+
+    with tab_lots:
+        st.plotly_chart(build_spoilage_risk_chart(expiring_df))
+        st.dataframe(expiring_df, hide_index=True)
 
 
 def _render_agents_placeholder() -> None:
@@ -312,7 +449,7 @@ def render_dashboard(settings: Settings) -> None:
     elif selected_page == "Demand Forecasting":
         _render_demand_forecasting(db, snapshot, selected_store_id)
     elif selected_page == "Spoilage Risk":
-        _render_spoilage_risk(snapshot, lookahead_days)
+        _render_spoilage_risk(db, snapshot, selected_store_id, lookahead_days)
     elif selected_page == "Agent Decisions":
         _render_agents_placeholder()
     elif selected_page == "Evaluation":

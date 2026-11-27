@@ -14,7 +14,8 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
         store_name TEXT NOT NULL,
         neighborhood TEXT NOT NULL,
         store_format TEXT NOT NULL,
-        demand_multiplier REAL NOT NULL
+        demand_multiplier REAL NOT NULL,
+        reorder_bias REAL NOT NULL DEFAULT 1.0
     );
     """,
     """
@@ -29,7 +30,8 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
         base_price REAL NOT NULL,
         shelf_life_days INTEGER NOT NULL,
         storage_requirements TEXT NOT NULL DEFAULT '',
-        storage_temp_zone TEXT NOT NULL DEFAULT 'chilled'
+        storage_temp_zone TEXT NOT NULL DEFAULT 'chilled',
+        reorder_cycle_days INTEGER NOT NULL DEFAULT 3
     );
     """,
     """
@@ -233,12 +235,17 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
     CREATE TABLE IF NOT EXISTS monte_carlo_risk_assessments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         run_id TEXT NOT NULL,
+        scenario TEXT NOT NULL DEFAULT 'no_replenishment',
         store_id TEXT NOT NULL,
         store_name TEXT NOT NULL,
         sku_id TEXT NOT NULL,
         product_name TEXT NOT NULL,
         category TEXT NOT NULL,
         horizon_days INTEGER NOT NULL,
+        reorder_cycle_days INTEGER NOT NULL DEFAULT 3,
+        reorder_bias REAL NOT NULL DEFAULT 1.0,
+        scheduled_receipt_units REAL NOT NULL DEFAULT 0.0,
+        replenishment_deliveries INTEGER NOT NULL DEFAULT 0,
         stockout_probability REAL NOT NULL,
         spoilage_probability REAL NOT NULL,
         expected_unmet_demand REAL NOT NULL,
@@ -254,6 +261,50 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
         expiring_3d_units REAL NOT NULL,
         expiring_7d_units REAL NOT NULL,
         risk_category TEXT NOT NULL,
+        simulation_count INTEGER NOT NULL,
+        model_version TEXT NOT NULL,
+        simulated_at TEXT NOT NULL,
+        FOREIGN KEY (store_id) REFERENCES stores (store_id),
+        FOREIGN KEY (sku_id) REFERENCES products (sku_id)
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS monte_carlo_scenario_comparisons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id TEXT NOT NULL,
+        store_id TEXT NOT NULL,
+        store_name TEXT NOT NULL,
+        sku_id TEXT NOT NULL,
+        product_name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        horizon_days INTEGER NOT NULL,
+        reorder_cycle_days INTEGER NOT NULL,
+        reorder_bias REAL NOT NULL,
+        scheduled_receipt_units REAL NOT NULL,
+        replenishment_deliveries INTEGER NOT NULL,
+        no_repl_stockout_prob REAL NOT NULL,
+        policy_stockout_prob REAL NOT NULL,
+        stockout_prob_reduction REAL NOT NULL,
+        no_repl_spoilage_prob REAL NOT NULL,
+        policy_spoilage_prob REAL NOT NULL,
+        spoilage_prob_delta REAL NOT NULL,
+        no_repl_unmet_demand REAL NOT NULL,
+        policy_unmet_demand REAL NOT NULL,
+        unmet_demand_reduction REAL NOT NULL,
+        no_repl_waste_units REAL NOT NULL,
+        policy_waste_units REAL NOT NULL,
+        waste_units_delta REAL NOT NULL,
+        no_repl_spoilage_cost REAL NOT NULL,
+        policy_spoilage_cost REAL NOT NULL,
+        spoilage_cost_delta REAL NOT NULL,
+        no_repl_lost_revenue REAL NOT NULL,
+        policy_lost_revenue REAL NOT NULL,
+        lost_revenue_saved REAL NOT NULL,
+        no_repl_total_exposure REAL NOT NULL,
+        policy_total_exposure REAL NOT NULL,
+        net_exposure_reduction REAL NOT NULL,
+        no_repl_risk_category TEXT NOT NULL,
+        policy_risk_category TEXT NOT NULL,
         simulation_count INTEGER NOT NULL,
         model_version TEXT NOT NULL,
         simulated_at TEXT NOT NULL,
@@ -306,6 +357,9 @@ INDEX_STATEMENTS: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_gt_demand_date_store ON ground_truth_demand (date, store_id);",
     "CREATE INDEX IF NOT EXISTS idx_mc_risk_run_id ON monte_carlo_risk_assessments (run_id);",
     "CREATE INDEX IF NOT EXISTS idx_mc_risk_store_sku ON monte_carlo_risk_assessments (store_id, sku_id);",
+    "CREATE INDEX IF NOT EXISTS idx_mc_risk_scenario ON monte_carlo_risk_assessments (run_id, scenario);",
+    "CREATE INDEX IF NOT EXISTS idx_mc_comp_run_id ON monte_carlo_scenario_comparisons (run_id);",
+    "CREATE INDEX IF NOT EXISTS idx_mc_comp_store_sku ON monte_carlo_scenario_comparisons (store_id, sku_id);",
 )
 
 _PRODUCT_EXTRA_COLUMNS: dict[str, str] = {
@@ -313,6 +367,11 @@ _PRODUCT_EXTRA_COLUMNS: dict[str, str] = {
     "purchase_price": "REAL NOT NULL DEFAULT 0.0",
     "selling_price": "REAL NOT NULL DEFAULT 0.0",
     "storage_requirements": "TEXT NOT NULL DEFAULT ''",
+    "reorder_cycle_days": "INTEGER NOT NULL DEFAULT 3",
+}
+
+_STORE_EXTRA_COLUMNS: dict[str, str] = {
+    "reorder_bias": "REAL NOT NULL DEFAULT 1.0",
 }
 
 _DEMAND_FORECAST_EXTRA_COLUMNS: dict[str, str] = {
@@ -324,6 +383,14 @@ _DEMAND_FORECAST_EXTRA_COLUMNS: dict[str, str] = {
     "model_version": "TEXT NOT NULL DEFAULT ''",
 }
 
+_MC_RISK_EXTRA_COLUMNS: dict[str, str] = {
+    "scenario": "TEXT NOT NULL DEFAULT 'no_replenishment'",
+    "reorder_cycle_days": "INTEGER NOT NULL DEFAULT 3",
+    "reorder_bias": "REAL NOT NULL DEFAULT 1.0",
+    "scheduled_receipt_units": "REAL NOT NULL DEFAULT 0.0",
+    "replenishment_deliveries": "INTEGER NOT NULL DEFAULT 0",
+}
+
 
 def _ensure_columns(conn: sqlite3.Connection, table_name: str, extra_cols: dict[str, str]) -> None:
     """Idempotently add columns to an existing SQLite table."""
@@ -333,12 +400,40 @@ def _ensure_columns(conn: sqlite3.Connection, table_name: str, extra_cols: dict[
             conn.execute(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def};")
 
 
+def _backfill_catalog_metadata(conn: sqlite3.Connection) -> None:
+    """Backfill store reorder_bias and product reorder_cycle_days in-place without deleting rows.
+
+    Only updates known Mysuru catalog IDs that still hold migration-default values
+    (reorder_bias == 1.0 across non-1.0 stores, or reorder_cycle_days == 3 where no
+    catalog product uses 3), preserving any custom overrides in tests or future edits.
+    """
+    from data.products import MYSURU_STORES, PRODUCT_CATALOG
+
+    non_default_stores = conn.execute(
+        "SELECT COUNT(*) FROM stores WHERE store_id IN ('STR-01','STR-02','STR-03','STR-04','STR-05') "
+        "AND ABS(reorder_bias - 1.0) > 1e-9;"
+    ).fetchone()[0]
+    if non_default_stores == 0:
+        conn.executemany(
+            "UPDATE stores SET reorder_bias = ? WHERE store_id = ?;",
+            [(store.reorder_bias, store.store_id) for store in MYSURU_STORES],
+        )
+
+    conn.executemany(
+        "UPDATE products SET reorder_cycle_days = ? WHERE sku_id = ? AND reorder_cycle_days = 3;",
+        [(product.reorder_cycle_days, product.sku_id) for product in PRODUCT_CATALOG],
+    )
+
+
 def initialize_database(db: DatabaseConnection) -> None:
-    """Create core SQLite tables, indexes, and idempotent schema updates."""
+    """Create core SQLite tables, indexes, and idempotent schema updates without data loss."""
     with db.connect() as conn:
         for statement in SCHEMA_STATEMENTS:
             conn.execute(statement)
+        _ensure_columns(conn, "stores", _STORE_EXTRA_COLUMNS)
         _ensure_columns(conn, "products", _PRODUCT_EXTRA_COLUMNS)
         _ensure_columns(conn, "demand_forecasts", _DEMAND_FORECAST_EXTRA_COLUMNS)
+        _ensure_columns(conn, "monte_carlo_risk_assessments", _MC_RISK_EXTRA_COLUMNS)
+        _backfill_catalog_metadata(conn)
         for index_sql in INDEX_STATEMENTS:
             conn.execute(index_sql)

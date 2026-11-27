@@ -49,12 +49,24 @@ class CSVDataLoader(BaseDataLoader):
         return pd.read_csv(file_path, parse_dates=parse_dates)
 
     def load_stores(self) -> pd.DataFrame:
-        """Read Mysuru store metadata CSV."""
-        return self._read_csv("stores.csv")
+        """Read Mysuru store metadata CSV, backfilling reorder_bias if absent in legacy CSVs."""
+        df = self._read_csv("stores.csv")
+        if "reorder_bias" not in df.columns:
+            from data.products import get_stores
+
+            bias_map = {s.store_id: s.reorder_bias for s in get_stores()}
+            df["reorder_bias"] = df["store_id"].map(bias_map).fillna(1.0)
+        return df
 
     def load_products(self) -> pd.DataFrame:
-        """Read products catalog CSV into a DataFrame."""
-        return self._read_csv("products.csv")
+        """Read products catalog CSV into a DataFrame, backfilling reorder_cycle_days if absent."""
+        df = self._read_csv("products.csv")
+        if "reorder_cycle_days" not in df.columns:
+            from data.products import get_products
+
+            cycle_map = {p.sku_id: p.reorder_cycle_days for p in get_products()}
+            df["reorder_cycle_days"] = df["sku_id"].map(cycle_map).fillna(3).astype(int)
+        return df
 
     def load_inventory(self) -> pd.DataFrame:
         """Read active observable inventory batches CSV into a DataFrame."""

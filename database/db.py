@@ -60,15 +60,23 @@ def save_simulation_to_db(result: SimulationResult, db: DatabaseConnection) -> d
     """Persist simulated observed and ground-truth tables atomically in SQLite."""
     initialize_database(db)
 
+    stores_df = result.stores_df.copy()
+    if "reorder_bias" not in stores_df.columns:
+        stores_df["reorder_bias"] = 1.0
+
+    products_df = result.products_df.copy()
+    if "reorder_cycle_days" not in products_df.columns:
+        products_df["reorder_cycle_days"] = 3
+
     table_inserts: tuple[tuple[str, pd.DataFrame, tuple[str, ...]], ...] = (
         (
             "stores",
-            result.stores_df,
-            ("store_id", "store_name", "neighborhood", "store_format", "demand_multiplier"),
+            stores_df,
+            ("store_id", "store_name", "neighborhood", "store_format", "demand_multiplier", "reorder_bias"),
         ),
         (
             "products",
-            result.products_df,
+            products_df,
             (
                 "sku_id",
                 "name",
@@ -81,6 +89,7 @@ def save_simulation_to_db(result: SimulationResult, db: DatabaseConnection) -> d
                 "shelf_life_days",
                 "storage_requirements",
                 "storage_temp_zone",
+                "reorder_cycle_days",
             ),
         ),
         (
@@ -241,11 +250,13 @@ def has_simulated_data(db: DatabaseConnection) -> bool:
 
 def load_stores_df(db: DatabaseConnection) -> pd.DataFrame:
     """Load the six Mysuru grocery stores from observed store metadata."""
+    initialize_database(db)
     return _query_df(db, "SELECT * FROM stores ORDER BY store_id;")
 
 
 def load_products_df(db: DatabaseConnection) -> pd.DataFrame:
     """Load the 14 grocery products catalog."""
+    initialize_database(db)
     return _query_df(db, "SELECT * FROM products ORDER BY sku_id;")
 
 
@@ -622,18 +633,23 @@ def load_ground_truth_demand_for_evaluation(db: DatabaseConnection) -> pd.DataFr
 
 
 # ---------------------------------------------------------------------------
-# Phase 4: Monte Carlo Risk Assessment Persistence
+# Phase 4: Monte Carlo Risk Assessment & Scenario Comparison Persistence
 # ---------------------------------------------------------------------------
 
 
 _MC_RISK_COLUMNS: tuple[str, ...] = (
     "run_id",
+    "scenario",
     "store_id",
     "store_name",
     "sku_id",
     "product_name",
     "category",
     "horizon_days",
+    "reorder_cycle_days",
+    "reorder_bias",
+    "scheduled_receipt_units",
+    "replenishment_deliveries",
     "stockout_probability",
     "spoilage_probability",
     "expected_unmet_demand",
@@ -654,43 +670,98 @@ _MC_RISK_COLUMNS: tuple[str, ...] = (
     "simulated_at",
 )
 
+_MC_COMPARISON_COLUMNS: tuple[str, ...] = (
+    "run_id",
+    "store_id",
+    "store_name",
+    "sku_id",
+    "product_name",
+    "category",
+    "horizon_days",
+    "reorder_cycle_days",
+    "reorder_bias",
+    "scheduled_receipt_units",
+    "replenishment_deliveries",
+    "no_repl_stockout_prob",
+    "policy_stockout_prob",
+    "stockout_prob_reduction",
+    "no_repl_spoilage_prob",
+    "policy_spoilage_prob",
+    "spoilage_prob_delta",
+    "no_repl_unmet_demand",
+    "policy_unmet_demand",
+    "unmet_demand_reduction",
+    "no_repl_waste_units",
+    "policy_waste_units",
+    "waste_units_delta",
+    "no_repl_spoilage_cost",
+    "policy_spoilage_cost",
+    "spoilage_cost_delta",
+    "no_repl_lost_revenue",
+    "policy_lost_revenue",
+    "lost_revenue_saved",
+    "no_repl_total_exposure",
+    "policy_total_exposure",
+    "net_exposure_reduction",
+    "no_repl_risk_category",
+    "policy_risk_category",
+    "simulation_count",
+    "model_version",
+    "simulated_at",
+)
+
 
 def save_risk_assessments(
     db: DatabaseConnection,
     run_id: str,
     risk_df: pd.DataFrame,
 ) -> int:
-    """Persist Monte Carlo risk assessment records to SQLite.
-
-    Parameters
-    ----------
-    db:
-        DatabaseConnection to the Zero-Waste SQLite database.
-    run_id:
-        Unique run identifier (e.g. 'mc_20261127T130000Z').
-    risk_df:
-        DataFrame with one row per (store_id, sku_id) pair.
-        Must contain all columns defined in _MC_RISK_COLUMNS.
-
-    Returns
-    -------
-    Number of rows inserted.
-    """
+    """Persist Monte Carlo risk assessment records to SQLite without deleting prior runs."""
     initialize_database(db)
     if risk_df.empty:
         return 0
 
     df = risk_df.copy()
     df["run_id"] = run_id
+    defaults: dict[str, Any] = {
+        "scenario": "no_replenishment",
+        "reorder_cycle_days": 3,
+        "reorder_bias": 1.0,
+        "scheduled_receipt_units": 0.0,
+        "replenishment_deliveries": 0,
+    }
+    for col, default_val in defaults.items():
+        if col not in df.columns:
+            df[col] = default_val
 
     with db.connect() as conn:
+        conn.execute("DELETE FROM monte_carlo_risk_assessments WHERE run_id = ?;", (run_id,))
         return _insert_dataframe(conn, "monte_carlo_risk_assessments", df, _MC_RISK_COLUMNS)
+
+
+def save_scenario_comparisons(
+    db: DatabaseConnection,
+    run_id: str,
+    comparison_df: pd.DataFrame,
+) -> int:
+    """Persist paired No-Replenishment vs Policy-Replenishment comparison rows to SQLite."""
+    initialize_database(db)
+    if comparison_df.empty:
+        return 0
+
+    df = comparison_df.copy()
+    df["run_id"] = run_id
+
+    with db.connect() as conn:
+        conn.execute("DELETE FROM monte_carlo_scenario_comparisons WHERE run_id = ?;", (run_id,))
+        return _insert_dataframe(conn, "monte_carlo_scenario_comparisons", df, _MC_COMPARISON_COLUMNS)
 
 
 def load_latest_risk_assessments(
     db: DatabaseConnection,
     store_id: str | None = None,
     category: str | None = None,
+    scenario: str | None = "policy_replenishment",
 ) -> pd.DataFrame:
     """Load the most recent Monte Carlo risk assessment run results.
 
@@ -702,25 +773,73 @@ def load_latest_risk_assessments(
         Optional filter to restrict to a single store.
     category:
         Optional filter to restrict to a product category.
-
-    Returns
-    -------
-    DataFrame of risk assessment records (empty if none exist).
+    scenario:
+        Scenario filter ('policy_replenishment', 'no_replenishment', or 'all'/None for all scenarios).
+        Automatically falls back to 'no_replenishment' if the latest run only has legacy rows.
     """
-    # Identify the latest run_id by most recent simulated_at
+    if not db.db_path.exists():
+        return pd.DataFrame()
+    initialize_database(db)
+
     latest_run_sql = """
         SELECT run_id FROM monte_carlo_risk_assessments
-        ORDER BY simulated_at DESC
+        ORDER BY simulated_at DESC, id DESC
         LIMIT 1;
     """
     run_df = _query_df(db, latest_run_sql)
     if run_df.empty:
         return pd.DataFrame()
 
-    latest_run_id = run_df.iloc[0]["run_id"]
+    latest_run_id = str(run_df.iloc[0]["run_id"])
+
+    def _fetch_for_scenario(target_scenario: str | None) -> pd.DataFrame:
+        filters = ["run_id = ?"]
+        params: list[Any] = [latest_run_id]
+        if target_scenario and target_scenario != "all":
+            filters.append("scenario = ?")
+            params.append(target_scenario)
+        if store_id:
+            filters.append("store_id = ?")
+            params.append(store_id)
+        if category:
+            filters.append("category = ?")
+            params.append(category)
+        where_clause = " AND ".join(filters)
+        sql = f"""
+            SELECT * FROM monte_carlo_risk_assessments
+            WHERE {where_clause}
+            ORDER BY total_risk_exposure DESC, store_id ASC, sku_id ASC;
+        """
+        return _query_df(db, sql, tuple(params))
+
+    df = _fetch_for_scenario(scenario)
+    if df.empty and scenario == "policy_replenishment":
+        df = _fetch_for_scenario("no_replenishment")
+    return df
+
+
+def load_latest_scenario_comparisons(
+    db: DatabaseConnection,
+    store_id: str | None = None,
+    category: str | None = None,
+) -> pd.DataFrame:
+    """Load the latest paired No-Replenishment vs Policy-Replenishment comparison records."""
+    if not db.db_path.exists():
+        return pd.DataFrame()
+    initialize_database(db)
+
+    latest_run_sql = """
+        SELECT run_id FROM monte_carlo_scenario_comparisons
+        ORDER BY simulated_at DESC, id DESC
+        LIMIT 1;
+    """
+    run_df = _query_df(db, latest_run_sql)
+    if run_df.empty:
+        return pd.DataFrame()
+
+    latest_run_id = str(run_df.iloc[0]["run_id"])
     filters = ["run_id = ?"]
     params: list[Any] = [latest_run_id]
-
     if store_id:
         filters.append("store_id = ?")
         params.append(store_id)
@@ -730,33 +849,51 @@ def load_latest_risk_assessments(
 
     where_clause = " AND ".join(filters)
     sql = f"""
-        SELECT * FROM monte_carlo_risk_assessments
+        SELECT * FROM monte_carlo_scenario_comparisons
         WHERE {where_clause}
-        ORDER BY total_risk_exposure DESC, store_id ASC, sku_id ASC;
+        ORDER BY net_exposure_reduction DESC, store_id ASC, sku_id ASC;
     """
     return _query_df(db, sql, tuple(params))
 
 
-def load_risk_run_metadata(db: DatabaseConnection) -> dict | None:
-    """Return metadata about the latest Monte Carlo risk run, or None if none exists."""
-    sql = """
-        SELECT
-            run_id,
-            COUNT(*) AS record_count,
-            MIN(simulated_at) AS simulated_at,
-            SUM(CASE WHEN risk_category = 'RED' THEN 1 ELSE 0 END) AS red_count,
-            SUM(CASE WHEN risk_category = 'ORANGE' THEN 1 ELSE 0 END) AS orange_count,
-            SUM(CASE WHEN risk_category = 'YELLOW' THEN 1 ELSE 0 END) AS yellow_count,
-            SUM(CASE WHEN risk_category = 'GREEN' THEN 1 ELSE 0 END) AS green_count,
-            simulation_count
-        FROM monte_carlo_risk_assessments
-        WHERE run_id = (
-            SELECT run_id FROM monte_carlo_risk_assessments
-            ORDER BY simulated_at DESC LIMIT 1
-        )
-        GROUP BY run_id, simulation_count;
-    """
-    df = _query_df(db, sql)
+def load_risk_run_metadata(
+    db: DatabaseConnection,
+    scenario: str = "policy_replenishment",
+) -> dict | None:
+    """Return metadata about the latest Monte Carlo risk run for the requested scenario."""
+    if not db.db_path.exists():
+        return None
+    initialize_database(db)
+
+    run_df = _query_df(
+        db,
+        "SELECT run_id FROM monte_carlo_risk_assessments ORDER BY simulated_at DESC, id DESC LIMIT 1;",
+    )
+    if run_df.empty:
+        return None
+    latest_run_id = str(run_df.iloc[0]["run_id"])
+
+    def _query_meta(target_scenario: str) -> pd.DataFrame:
+        sql = """
+            SELECT
+                run_id,
+                scenario,
+                COUNT(*) AS record_count,
+                MIN(simulated_at) AS simulated_at,
+                SUM(CASE WHEN risk_category = 'RED' THEN 1 ELSE 0 END) AS red_count,
+                SUM(CASE WHEN risk_category = 'ORANGE' THEN 1 ELSE 0 END) AS orange_count,
+                SUM(CASE WHEN risk_category = 'YELLOW' THEN 1 ELSE 0 END) AS yellow_count,
+                SUM(CASE WHEN risk_category = 'GREEN' THEN 1 ELSE 0 END) AS green_count,
+                simulation_count
+            FROM monte_carlo_risk_assessments
+            WHERE run_id = ? AND scenario = ?
+            GROUP BY run_id, scenario, simulation_count;
+        """
+        return _query_df(db, sql, (latest_run_id, target_scenario))
+
+    df = _query_meta(scenario)
+    if df.empty and scenario == "policy_replenishment":
+        df = _query_meta("no_replenishment")
     if df.empty:
         return None
     return df.iloc[0].to_dict()

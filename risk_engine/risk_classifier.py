@@ -1,4 +1,4 @@
-"""Risk category classification for Monte Carlo simulation outputs.
+"""Risk category classification and assessment records for Monte Carlo simulation outputs.
 
 GREEN/YELLOW/ORANGE/RED classification based on configurable probability thresholds.
 Maps to the existing RiskLevel enum: GREEN=LOW, YELLOW=MEDIUM, ORANGE=HIGH, RED=CRITICAL.
@@ -46,10 +46,9 @@ class MCRiskThresholds:
     - RED    : otherwise (at least one exceeds orange_max)
     """
 
-    green_max: float = 0.10   # Both probs below this → GREEN
-    yellow_max: float = 0.30  # Both probs below this → YELLOW (and not green)
-    orange_max: float = 0.60  # Both probs below this → ORANGE (and not yellow)
-    # RED = anything above orange_max on either dimension
+    green_max: float = 0.10
+    yellow_max: float = 0.30
+    orange_max: float = 0.60
 
 
 def classify_mc_risk(
@@ -57,24 +56,8 @@ def classify_mc_risk(
     spoilage_probability: float,
     thresholds: MCRiskThresholds | None = None,
 ) -> RiskCategory:
-    """Classify a store-SKU pair into GREEN/YELLOW/ORANGE/RED.
-
-    Parameters
-    ----------
-    stockout_probability:
-        Fraction of simulations [0, 1] with at least one stockout day.
-    spoilage_probability:
-        Fraction of simulations [0, 1] with any spoilage.
-    thresholds:
-        Custom thresholds; uses defaults if None.
-
-    Returns
-    -------
-    RiskCategory enum value.
-    """
+    """Classify a store-SKU pair into GREEN/YELLOW/ORANGE/RED."""
     t = thresholds or MCRiskThresholds()
-
-    # Composite max: either dimension being high elevates the category
     max_prob = max(stockout_probability, spoilage_probability)
 
     if max_prob < t.green_max:
@@ -88,10 +71,9 @@ def classify_mc_risk(
 
 @dataclass
 class RiskAssessmentRecord:
-    """Full risk assessment record for one store × product pair.
+    """Full risk assessment record for one store × product × scenario.
 
-    This dataclass is populated by the pipeline and persisted to SQLite and CSV.
-    It contains only observed-data-derived metrics — never ground-truth.
+    Contains strictly observed-data-derived and forecast-derived metrics — never ground-truth.
     """
 
     run_id: str
@@ -120,24 +102,32 @@ class RiskAssessmentRecord:
     expiring_3d_units: float
     expiring_7d_units: float
 
-    # --- Classification ---
+    # --- Classification & Scenario Metadata ---
     risk_category: RiskCategory
-
-    # --- Metadata ---
     simulation_count: int
     model_version: str
+    scenario: str = "no_replenishment"
+    reorder_cycle_days: int = 3
+    reorder_bias: float = 1.0
+    scheduled_receipt_units: float = 0.0
+    replenishment_deliveries: int = 0
     simulated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def to_dict(self) -> dict:
-        """Serialise to a flat dict suitable for DataFrame construction or CSV export."""
+        """Serialise to a flat dict suitable for DataFrame construction or CSV/SQLite export."""
         return {
             "run_id": self.run_id,
+            "scenario": self.scenario,
             "store_id": self.store_id,
             "store_name": self.store_name,
             "sku_id": self.sku_id,
             "product_name": self.product_name,
             "category": self.category,
             "horizon_days": self.horizon_days,
+            "reorder_cycle_days": int(self.reorder_cycle_days),
+            "reorder_bias": round(float(self.reorder_bias), 4),
+            "scheduled_receipt_units": round(float(self.scheduled_receipt_units), 4),
+            "replenishment_deliveries": int(self.replenishment_deliveries),
             "stockout_probability": round(self.stockout_probability, 6),
             "spoilage_probability": round(self.spoilage_probability, 6),
             "expected_unmet_demand": round(self.expected_unmet_demand, 4),
