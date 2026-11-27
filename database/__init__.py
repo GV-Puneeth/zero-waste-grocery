@@ -1,0 +1,55 @@
+"""SQLite persistence layer for Zero-Waste Grocery."""
+
+from database.connection import DatabaseConnection
+from database.db import (
+    get_database,
+    has_simulated_data,
+    load_all_active_inventory_lots,
+    load_category_inventory_summary_df,
+    load_dashboard_snapshot,
+    load_ground_truth_demand_for_evaluation,
+    load_latest_forecast_run,
+    load_latest_forecasts_df,
+    load_latest_risk_assessments,
+    load_nearing_expiry_batches_df,
+    load_observed_daily_sales_df,
+    load_observed_forecast_inputs,
+    load_observed_sales_detail_df,
+    load_products_df,
+    load_risk_run_metadata,
+    load_store_inventory_summary_df,
+    load_stores_df,
+    save_7day_forecasts,
+    save_forecast_run,
+    save_risk_assessments,
+    save_simulation_to_db,
+)
+from database.repository import ZeroWasteRepository
+from database.schema import initialize_database
+
+__all__ = [
+    "DatabaseConnection",
+    "ZeroWasteRepository",
+    "get_database",
+    "has_simulated_data",
+    "initialize_database",
+    "load_all_active_inventory_lots",
+    "load_category_inventory_summary_df",
+    "load_dashboard_snapshot",
+    "load_ground_truth_demand_for_evaluation",
+    "load_latest_forecast_run",
+    "load_latest_forecasts_df",
+    "load_latest_risk_assessments",
+    "load_nearing_expiry_batches_df",
+    "load_observed_daily_sales_df",
+    "load_observed_forecast_inputs",
+    "load_observed_sales_detail_df",
+    "load_products_df",
+    "load_risk_run_metadata",
+    "load_store_inventory_summary_df",
+    "load_stores_df",
+    "save_7day_forecasts",
+    "save_forecast_run",
+    "save_risk_assessments",
+    "save_simulation_to_db",
+]
