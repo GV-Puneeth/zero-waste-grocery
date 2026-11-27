@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -929,4 +929,231 @@ def load_all_active_inventory_lots(db: DatabaseConnection) -> pd.DataFrame:
         df["expiry_date"] = pd.to_datetime(df["expiry_date"]).dt.date
         df["received_date"] = pd.to_datetime(df["received_date"]).dt.date
     return df
+
+
+# ---------------------------------------------------------------------------
+# Phase 5: Human-Supervised Agent Recommendation Persistence
+# ---------------------------------------------------------------------------
+
+_AGENT_REC_COLUMNS: tuple[str, ...] = (
+    "recommendation_id",
+    "run_id",
+    "agent_role",
+    "store_id",
+    "sku_id",
+    "batch_id",
+    "action_type",
+    "summary",
+    "rationale",
+    "parameters_json",
+    "expected_waste_reduction_units",
+    "expected_recovery_value",
+    "confidence",
+    "approval_status",
+    "approved_by",
+    "reviewed_at",
+    "review_notes",
+    "generation_source",
+    "validation_flags_json",
+    "created_at",
+)
+
+
+def save_agent_recommendations(
+    db: DatabaseConnection,
+    run_id: str,
+    recommendations: Sequence[Any],
+) -> int:
+    """Persist human-supervised agent recommendations (strictly initialized as PENDING)."""
+    import hashlib
+    import json
+
+    initialize_database(db)
+    recs = list(recommendations)
+    if not recs:
+        return 0
+
+    rows: list[dict[str, Any]] = []
+    for idx, rec in enumerate(recs):
+        status_val = getattr(rec.approval_status, "value", str(rec.approval_status))
+        if status_val != "PENDING":
+            raise ValueError(
+                f"All newly persisted recommendations must start as PENDING (got {status_val!r})."
+            )
+        role_val = getattr(rec.agent_role, "value", str(rec.agent_role))
+        rec_id = getattr(rec, "recommendation_id", "") or (
+            f"REC-{role_val[:3].upper()}-"
+            + hashlib.sha256(f"{run_id}:{idx}:{rec.store_id}:{rec.sku_id}:{rec.batch_id}".encode("utf-8")).hexdigest()[:10]
+        )
+        rows.append(
+            {
+                "recommendation_id": rec_id,
+                "run_id": run_id,
+                "agent_role": role_val,
+                "store_id": str(rec.store_id),
+                "sku_id": str(rec.sku_id),
+                "batch_id": str(rec.batch_id),
+                "action_type": str(rec.action_type),
+                "summary": str(rec.summary),
+                "rationale": str(rec.rationale),
+                "parameters_json": json.dumps(dict(rec.parameters), sort_keys=True),
+                "expected_waste_reduction_units": float(rec.expected_waste_reduction_units),
+                "expected_recovery_value": float(rec.expected_recovery_value),
+                "confidence": float(rec.confidence),
+                "approval_status": "PENDING",
+                "approved_by": "",
+                "reviewed_at": "",
+                "review_notes": "",
+                "generation_source": str(getattr(rec, "generation_source", "deterministic_fallback")),
+                "validation_flags_json": json.dumps(list(getattr(rec, "validation_flags", ()))),
+                "created_at": rec.created_at.isoformat()
+                if hasattr(rec.created_at, "isoformat")
+                else str(rec.created_at),
+            }
+        )
+
+    df = pd.DataFrame(rows)
+    with db.connect() as conn:
+        conn.execute("DELETE FROM agent_recommendations WHERE run_id = ?;", (run_id,))
+        return _insert_dataframe(conn, "agent_recommendations", df, _AGENT_REC_COLUMNS)
+
+
+def load_latest_agent_recommendations(
+    db: DatabaseConnection,
+    store_id: str | None = None,
+    agent_role: str | None = None,
+    approval_status: str | None = None,
+) -> pd.DataFrame:
+    """Load recommendations from the latest advisory run joined with store & product names."""
+    if not db.db_path.exists():
+        return pd.DataFrame()
+    initialize_database(db)
+
+    run_df = _query_df(
+        db,
+        "SELECT run_id FROM agent_recommendations ORDER BY created_at DESC, id DESC LIMIT 1;",
+    )
+    if run_df.empty:
+        return pd.DataFrame()
+
+    latest_run_id = str(run_df.iloc[0]["run_id"])
+    filters = ["r.run_id = ?"]
+    params: list[Any] = [latest_run_id]
+    if store_id:
+        filters.append("r.store_id = ?")
+        params.append(store_id)
+    if agent_role:
+        filters.append("r.agent_role = ?")
+        params.append(agent_role)
+    if approval_status:
+        filters.append("r.approval_status = ?")
+        params.append(approval_status)
+
+    where_clause = " AND ".join(filters)
+    sql = f"""
+        SELECT
+            r.recommendation_id,
+            r.run_id,
+            r.agent_role,
+            r.store_id,
+            COALESCE(st.store_name, r.store_id) AS store_name,
+            r.sku_id,
+            COALESCE(p.name, r.sku_id) AS product_name,
+            COALESCE(p.category, '') AS category,
+            r.batch_id,
+            r.action_type,
+            r.summary,
+            r.rationale,
+            r.parameters_json,
+            r.expected_waste_reduction_units,
+            r.expected_recovery_value,
+            r.confidence,
+            r.approval_status,
+            r.approved_by,
+            r.reviewed_at,
+            r.review_notes,
+            r.generation_source,
+            r.validation_flags_json,
+            r.created_at
+        FROM agent_recommendations r
+        LEFT JOIN stores st ON st.store_id = r.store_id
+        LEFT JOIN products p ON p.sku_id = r.sku_id
+        WHERE {where_clause}
+        ORDER BY r.expected_recovery_value DESC, r.agent_role ASC, r.id ASC;
+    """
+    return _query_df(db, sql, tuple(params))
+
+
+def load_agent_run_summary(db: DatabaseConnection) -> dict[str, Any] | None:
+    """Return summary counts and expected recovery totals for the latest agent advisory run."""
+    if not db.db_path.exists():
+        return None
+    initialize_database(db)
+
+    run_df = _query_df(
+        db,
+        "SELECT run_id FROM agent_recommendations ORDER BY created_at DESC, id DESC LIMIT 1;",
+    )
+    if run_df.empty:
+        return None
+    latest_run_id = str(run_df.iloc[0]["run_id"])
+
+    sql = """
+        SELECT
+            run_id,
+            COUNT(*) AS total_count,
+            SUM(CASE WHEN approval_status = 'PENDING' THEN 1 ELSE 0 END) AS pending_count,
+            SUM(CASE WHEN approval_status = 'APPROVED' THEN 1 ELSE 0 END) AS approved_count,
+            SUM(CASE WHEN approval_status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected_count,
+            SUM(CASE WHEN generation_source = 'gemini_verified' THEN 1 ELSE 0 END) AS gemini_verified_count,
+            SUM(CASE WHEN generation_source != 'gemini_verified' THEN 1 ELSE 0 END) AS fallback_count,
+            COALESCE(SUM(expected_waste_reduction_units), 0.0) AS total_waste_reduction_units,
+            COALESCE(SUM(expected_recovery_value), 0.0) AS total_recovery_value,
+            MIN(created_at) AS created_at
+        FROM agent_recommendations
+        WHERE run_id = ?
+        GROUP BY run_id;
+    """
+    df = _query_df(db, sql, (latest_run_id,))
+    return df.iloc[0].to_dict() if not df.empty else None
+
+
+def update_recommendation_approval(
+    db: DatabaseConnection,
+    recommendation_id: str,
+    approval_status: str,
+    approved_by: str = "Store Manager",
+    review_notes: str = "",
+) -> bool:
+    """Record a human approval/rejection decision WITHOUT executing operational transactions.
+
+    Operational inventory, purchase receipts, promotions, and batches remain strictly
+    unmodified; this updates governance status on `agent_recommendations` only.
+    """
+    from datetime import datetime, timezone
+
+    normalized_status = str(approval_status).strip().upper()
+    if normalized_status not in {"PENDING", "APPROVED", "REJECTED"}:
+        raise ValueError(f"Invalid approval_status: {approval_status!r}")
+
+    initialize_database(db)
+    reviewed_ts = (
+        datetime.now(timezone.utc).isoformat() if normalized_status != "PENDING" else ""
+    )
+    reviewer = str(approved_by).strip() if normalized_status != "PENDING" else ""
+    notes = str(review_notes).strip()
+
+    with db.connect() as conn:
+        cur = conn.execute(
+            """
+            UPDATE agent_recommendations
+            SET approval_status = ?,
+                approved_by = ?,
+                reviewed_at = ?,
+                review_notes = ?
+            WHERE recommendation_id = ?;
+            """,
+            (normalized_status, reviewer, reviewed_ts, notes, recommendation_id),
+        )
+        return bool(cur.rowcount and cur.rowcount > 0)
 

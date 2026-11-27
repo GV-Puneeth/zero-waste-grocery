@@ -9,6 +9,8 @@ import streamlit as st
 
 from config.settings import Settings
 from dashboard.charts import (
+    build_agent_role_breakdown_chart,
+    build_approval_status_chart,
     build_category_inventory_chart,
     build_daily_sales_chart,
     build_demand_forecast_chart,
@@ -29,7 +31,9 @@ from data.simulator import RetailDataSimulator, SimulationConfig
 from database.connection import DatabaseConnection
 from database.db import (
     has_simulated_data,
+    load_agent_run_summary,
     load_dashboard_snapshot,
+    load_latest_agent_recommendations,
     load_latest_forecast_run,
     load_latest_forecasts_df,
     load_latest_risk_assessments,
@@ -37,9 +41,11 @@ from database.db import (
     load_observed_sales_detail_df,
     load_risk_run_metadata,
     load_stores_df,
+    update_recommendation_approval,
 )
 from forecasting.predict import generate_seven_day_forecasts
 from forecasting.train import train_quantile_forecaster
+from orchestrator.workflow import ZeroWasteOrchestrator
 from risk_engine.pipeline import run_monte_carlo_scenario_comparison
 
 
@@ -401,13 +407,172 @@ def _render_spoilage_risk(
         st.dataframe(expiring_df, hide_index=True)
 
 
-def _render_agents_placeholder() -> None:
-    """Preserve non-fake placeholder for Gemini agents until agent phase."""
-    st.header("Agentic AI Recommendations (Gemini)")
-    st.info(
-        "Gemini agents (`InventoryAgent`, `PricingAgent`, `RedistributionAgent`) are not implemented "
-        "in this phase. No synthetic recommendations are generated."
+def _render_agent_decisions(
+    db: DatabaseConnection,
+    settings: Settings,
+    selected_store_id: str | None,
+) -> None:
+    """Render Phase 5 five-agent advisory dashboard and strict human-in-the-loop review controls."""
+    import json
+
+    st.header("Five-Agent AI Advisory & Human Approval Center")
+    st.caption(
+        "Human-in-the-Loop Governance: All recommendations start as **PENDING**. "
+        "Approving or rejecting records review status only — agents never auto-execute transfers, "
+        "modify inventory, apply markdowns, or create purchase orders. All quantities and INR values "
+        "are computed deterministically in Python."
     )
+
+    api_status = "Configured" if settings.gemini.is_configured else "Deterministic Fallback Mode"
+    ctrl_col1, ctrl_col2 = st.columns([3, 1])
+    run_summary = load_agent_run_summary(db)
+    with ctrl_col1:
+        if run_summary is not None:
+            st.success(
+                f"Latest Run: `{run_summary['run_id']}` | "
+                f"Gemini Model: `{settings.gemini.model}` ({api_status}) | "
+                f"Gemini Verified: `{int(run_summary['gemini_verified_count'])}` | "
+                f"Fallback: `{int(run_summary['fallback_count'])}`"
+            )
+        else:
+            st.info(
+                f"Gemini Model: `{settings.gemini.model}` ({api_status}). "
+                "Run the five-agent advisory cycle to generate PENDING recommendations."
+            )
+    with ctrl_col2:
+        if st.button("Run 5-Agent Advisory Cycle", type="primary"):
+            with st.spinner("Running Demand, Freshness, Transfer, Markdown, and Replenishment agents..."):
+                orchestrator = ZeroWasteOrchestrator.from_settings(settings=settings, db_path=db.db_path)
+                orchestrator.run_advisory_cycle(store_id=selected_store_id, persist_db=True, persist_csv=True)
+            st.rerun()
+
+    if run_summary is None:
+        return
+
+    f_col1, f_col2 = st.columns(2)
+    role_options = {
+        "All 5 Specialized Agents": None,
+        "Demand Agent": "demand",
+        "Freshness Agent": "freshness",
+        "Transfer Agent": "transfer",
+        "Markdown Agent": "markdown",
+        "Replenishment Agent": "replenishment",
+    }
+    status_options = {
+        "All Review Statuses": None,
+        "PENDING": "PENDING",
+        "APPROVED": "APPROVED",
+        "REJECTED": "REJECTED",
+    }
+    with f_col1:
+        selected_role_label = st.selectbox("Filter by Agent", options=list(role_options.keys()), index=0)
+    with f_col2:
+        selected_status_label = st.selectbox("Filter by Approval Status", options=list(status_options.keys()), index=0)
+
+    all_recs_df = load_latest_agent_recommendations(db, store_id=selected_store_id)
+    filtered_df = load_latest_agent_recommendations(
+        db,
+        store_id=selected_store_id,
+        agent_role=role_options[selected_role_label],
+        approval_status=status_options[selected_status_label],
+    )
+
+    k1, k2, k3, k4, k5, k6 = st.columns(6)
+    k1.metric("Total Advisories", int(len(all_recs_df)))
+    k2.metric("Pending Review", int((all_recs_df["approval_status"] == "PENDING").sum()) if not all_recs_df.empty else 0)
+    k3.metric("Approved", int((all_recs_df["approval_status"] == "APPROVED").sum()) if not all_recs_df.empty else 0)
+    k4.metric("Rejected", int((all_recs_df["approval_status"] == "REJECTED").sum()) if not all_recs_df.empty else 0)
+    k5.metric(
+        "Expected Waste Saved",
+        f"{all_recs_df['expected_waste_reduction_units'].sum():,.1f} u" if not all_recs_df.empty else "0.0 u",
+    )
+    k6.metric(
+        "Expected Value Recovery",
+        f"₹{all_recs_df['expected_recovery_value'].sum():,.0f}" if not all_recs_df.empty else "₹0",
+    )
+
+    ch_col1, ch_col2 = st.columns(2)
+    with ch_col1:
+        st.plotly_chart(build_agent_role_breakdown_chart(all_recs_df))
+    with ch_col2:
+        st.plotly_chart(build_approval_status_chart(all_recs_df))
+
+    tab_review, tab_table = st.tabs(["Human Review & Approval Queue", "All Structured Recommendations"])
+
+    with tab_review:
+        if filtered_df.empty:
+            st.info("No recommendations match the current filter selection.")
+        else:
+            rec_labels = {
+                f"[{row['approval_status']}] {row['recommendation_id']} | {row['agent_role'].upper()} | {row['summary']}": row
+                for _, row in filtered_df.iterrows()
+            }
+            chosen_label = st.selectbox("Select Recommendation to Inspect & Review", options=list(rec_labels.keys()))
+            chosen = rec_labels[chosen_label]
+
+            st.markdown(f"**Summary:** {chosen['summary']}")
+            st.markdown(f"**Explanation & Rationale:** {chosen['rationale']}")
+            st.caption(
+                f"Store: `{chosen['store_name']} ({chosen['store_id']})` | "
+                f"Product: `{chosen['product_name']} ({chosen['sku_id']})` | "
+                f"Batch: `{chosen['batch_id']}` | "
+                f"Action: `{chosen['action_type']}` | "
+                f"Source: `{chosen['generation_source']}` | "
+                f"Confidence: `{float(chosen['confidence']):.0%}`"
+            )
+
+            with st.expander("Deterministic Python Parameters & Validation Audit Flags", expanded=False):
+                try:
+                    st.json(json.loads(chosen["parameters_json"]))
+                except Exception:
+                    st.code(str(chosen["parameters_json"]))
+                st.write("Validation Flags:", chosen["validation_flags_json"])
+
+            rev_col1, rev_col2, rev_col3, rev_col4 = st.columns([2, 3, 1, 1])
+            with rev_col1:
+                reviewer_name = st.text_input("Reviewer Name", value=chosen["approved_by"] or "Mysuru Ops Manager")
+            with rev_col2:
+                review_notes = st.text_input("Review Notes", value=chosen["review_notes"] or "")
+            with rev_col3:
+                if st.button("Approve", type="primary", key=f"approve_{chosen['recommendation_id']}"):
+                    update_recommendation_approval(
+                        db,
+                        recommendation_id=str(chosen["recommendation_id"]),
+                        approval_status="APPROVED",
+                        approved_by=reviewer_name,
+                        review_notes=review_notes,
+                    )
+                    st.rerun()
+            with rev_col4:
+                if st.button("Reject", key=f"reject_{chosen['recommendation_id']}"):
+                    update_recommendation_approval(
+                        db,
+                        recommendation_id=str(chosen["recommendation_id"]),
+                        approval_status="REJECTED",
+                        approved_by=reviewer_name,
+                        review_notes=review_notes,
+                    )
+                    st.rerun()
+
+    with tab_table:
+        display_cols = [
+            "recommendation_id",
+            "approval_status",
+            "agent_role",
+            "store_name",
+            "product_name",
+            "batch_id",
+            "action_type",
+            "expected_waste_reduction_units",
+            "expected_recovery_value",
+            "confidence",
+            "generation_source",
+            "summary",
+            "approved_by",
+            "reviewed_at",
+        ]
+        present_cols = [c for c in display_cols if c in filtered_df.columns]
+        st.dataframe(filtered_df[present_cols] if not filtered_df.empty else filtered_df, hide_index=True)
 
 
 def _render_evaluation_placeholder() -> None:
@@ -423,8 +588,10 @@ def _render_evaluation_placeholder() -> None:
 def render_dashboard(settings: Settings) -> None:
     """Configure page layout, render navigation, and display live observed telemetry."""
     configure_page(settings.app.name)
-    selected_page = render_sidebar(settings)
     db = DatabaseConnection(settings.database.sqlite_path)
+    latest_fc = load_latest_forecasts_df(db)
+    active_horizon_days = int(latest_fc["forecast_date"].nunique()) if not latest_fc.empty else 7
+    selected_page = render_sidebar(settings, active_horizon_days=active_horizon_days)
 
     _ensure_data_ready(db, settings)
     if not has_simulated_data(db):
@@ -451,6 +618,6 @@ def render_dashboard(settings: Settings) -> None:
     elif selected_page == "Spoilage Risk":
         _render_spoilage_risk(db, snapshot, selected_store_id, lookahead_days)
     elif selected_page == "Agent Decisions":
-        _render_agents_placeholder()
+        _render_agent_decisions(db, settings, selected_store_id)
     elif selected_page == "Evaluation":
         _render_evaluation_placeholder()

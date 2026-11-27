@@ -25,7 +25,7 @@ def configure_page(app_name: str) -> None:
     )
 
 
-def render_sidebar(settings: Settings) -> str:
+def render_sidebar(settings: Settings, active_horizon_days: int = 7) -> str:
     """Render navigation and runtime configuration status in the sidebar."""
     with st.sidebar:
         st.title(settings.app.name)
@@ -37,7 +37,7 @@ def render_sidebar(settings: Settings) -> str:
         st.subheader("System Status")
         gemini_status = "Configured" if settings.gemini.is_configured else "Not configured"
         st.write(f"- **Gemini Model:** `{settings.gemini.model}` ({gemini_status})")
-        st.write(f"- **Forecast Horizon:** `{settings.forecast.horizon_days} days`")
+        st.write(f"- **Forecast Horizon:** `{int(active_horizon_days)} days`")
         st.write(f"- **SQLite DB:** `{settings.database.sqlite_path.name}`")
 
     return selected_page

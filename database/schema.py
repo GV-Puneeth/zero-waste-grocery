@@ -203,6 +203,7 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
     """
     CREATE TABLE IF NOT EXISTS agent_recommendations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        recommendation_id TEXT NOT NULL DEFAULT '',
         run_id TEXT NOT NULL,
         agent_role TEXT NOT NULL,
         store_id TEXT NOT NULL,
@@ -215,6 +216,12 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
         expected_waste_reduction_units REAL NOT NULL DEFAULT 0.0,
         expected_recovery_value REAL NOT NULL DEFAULT 0.0,
         confidence REAL NOT NULL DEFAULT 0.0,
+        approval_status TEXT NOT NULL DEFAULT 'PENDING',
+        approved_by TEXT NOT NULL DEFAULT '',
+        reviewed_at TEXT NOT NULL DEFAULT '',
+        review_notes TEXT NOT NULL DEFAULT '',
+        generation_source TEXT NOT NULL DEFAULT 'deterministic_fallback',
+        validation_flags_json TEXT NOT NULL DEFAULT '[]',
         created_at TEXT NOT NULL
     );
     """,
@@ -360,6 +367,9 @@ INDEX_STATEMENTS: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_mc_risk_scenario ON monte_carlo_risk_assessments (run_id, scenario);",
     "CREATE INDEX IF NOT EXISTS idx_mc_comp_run_id ON monte_carlo_scenario_comparisons (run_id);",
     "CREATE INDEX IF NOT EXISTS idx_mc_comp_store_sku ON monte_carlo_scenario_comparisons (store_id, sku_id);",
+    "CREATE INDEX IF NOT EXISTS idx_agent_recs_run_id ON agent_recommendations (run_id);",
+    "CREATE INDEX IF NOT EXISTS idx_agent_recs_rec_id ON agent_recommendations (recommendation_id);",
+    "CREATE INDEX IF NOT EXISTS idx_agent_recs_status ON agent_recommendations (approval_status, store_id);",
 )
 
 _PRODUCT_EXTRA_COLUMNS: dict[str, str] = {
@@ -389,6 +399,16 @@ _MC_RISK_EXTRA_COLUMNS: dict[str, str] = {
     "reorder_bias": "REAL NOT NULL DEFAULT 1.0",
     "scheduled_receipt_units": "REAL NOT NULL DEFAULT 0.0",
     "replenishment_deliveries": "INTEGER NOT NULL DEFAULT 0",
+}
+
+_AGENT_RECOMMENDATION_EXTRA_COLUMNS: dict[str, str] = {
+    "recommendation_id": "TEXT NOT NULL DEFAULT ''",
+    "approval_status": "TEXT NOT NULL DEFAULT 'PENDING'",
+    "approved_by": "TEXT NOT NULL DEFAULT ''",
+    "reviewed_at": "TEXT NOT NULL DEFAULT ''",
+    "review_notes": "TEXT NOT NULL DEFAULT ''",
+    "generation_source": "TEXT NOT NULL DEFAULT 'deterministic_fallback'",
+    "validation_flags_json": "TEXT NOT NULL DEFAULT '[]'",
 }
 
 
@@ -434,6 +454,7 @@ def initialize_database(db: DatabaseConnection) -> None:
         _ensure_columns(conn, "products", _PRODUCT_EXTRA_COLUMNS)
         _ensure_columns(conn, "demand_forecasts", _DEMAND_FORECAST_EXTRA_COLUMNS)
         _ensure_columns(conn, "monte_carlo_risk_assessments", _MC_RISK_EXTRA_COLUMNS)
+        _ensure_columns(conn, "agent_recommendations", _AGENT_RECOMMENDATION_EXTRA_COLUMNS)
         _backfill_catalog_metadata(conn)
         for index_sql in INDEX_STATEMENTS:
             conn.execute(index_sql)

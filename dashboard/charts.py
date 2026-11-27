@@ -506,3 +506,73 @@ def build_scenario_comparison_chart(comparison_df: pd.DataFrame | None = None) -
         margin=dict(l=20, r=20, t=50, b=20),
     )
     return fig
+
+
+# ---------------------------------------------------------------------------
+# Phase 5: Human-Supervised Agent Recommendation Charts
+# ---------------------------------------------------------------------------
+
+_APPROVAL_COLOURS: dict[str, str] = {
+    "PENDING": "#f39c12",
+    "APPROVED": "#2ecc71",
+    "REJECTED": "#e74c3c",
+}
+
+
+def build_agent_role_breakdown_chart(recs_df: pd.DataFrame | None = None) -> go.Figure:
+    """Plot recommendation count and expected INR recovery across the 5 specialized agents."""
+    if recs_df is None or recs_df.empty or "agent_role" not in recs_df.columns:
+        return _empty_figure("Recommendations by Specialized Agent", "Agent Role", "Count")
+
+    grouped = (
+        recs_df.groupby("agent_role", as_index=False)
+        .agg(
+            rec_count=("recommendation_id", "count"),
+            recovery_inr=("expected_recovery_value", "sum"),
+        )
+        .sort_values("rec_count", ascending=False)
+    )
+    grouped["agent_label"] = grouped["agent_role"].str.title() + " Agent"
+
+    fig = px.bar(
+        grouped,
+        x="agent_label",
+        y="rec_count",
+        color="agent_label",
+        text="rec_count",
+        custom_data=["recovery_inr"],
+        title="Recommendations by Specialized AI Agent",
+        labels={"agent_label": "Specialized Agent", "rec_count": "Recommendations"},
+        template="plotly_white",
+    )
+    fig.update_traces(
+        textposition="outside",
+        hovertemplate="<b>%{x}</b><br>Recommendations: %{y}<br>Expected Recovery: ₹%{customdata[0]:,.0f}<extra></extra>",
+    )
+    fig.update_layout(showlegend=False, margin=dict(l=20, r=20, t=50, b=20))
+    return fig
+
+
+def build_approval_status_chart(recs_df: pd.DataFrame | None = None) -> go.Figure:
+    """Donut chart displaying human review governance status (PENDING / APPROVED / REJECTED)."""
+    if recs_df is None or recs_df.empty or "approval_status" not in recs_df.columns:
+        return _empty_figure("Human Approval Governance Status", "Status", "Count")
+
+    order = ["PENDING", "APPROVED", "REJECTED"]
+    counts = recs_df["approval_status"].value_counts().reindex(order, fill_value=0)
+    fig = go.Figure(
+        go.Pie(
+            labels=order,
+            values=counts.values,
+            hole=0.55,
+            marker_colors=[_APPROVAL_COLOURS[s] for s in order],
+            textinfo="label+value",
+            hovertemplate="%{label}: %{value} recommendations (%{percent})<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        title="Human-in-the-Loop Review Status",
+        template="plotly_white",
+        margin=dict(l=20, r=20, t=50, b=20),
+    )
+    return fig

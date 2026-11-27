@@ -52,3 +52,5 @@ class PipelineRunResult:
     succeeded: bool
     completed_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     errors: tuple[str, ...] = ()
+    role_counts: dict[str, int] = field(default_factory=dict)
+    generation_mode: str = "deterministic_fallback"
