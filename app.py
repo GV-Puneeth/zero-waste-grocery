@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from config import configure_logging, get_settings
-from dashboard import render_dashboard
+from dashboard.views import render_dashboard
 from database import DatabaseConnection, initialize_database
 
 

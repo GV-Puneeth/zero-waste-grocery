@@ -1,0 +1,33 @@
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+
+# Virtual environments & git metadata
+.venv/
+venv/
+env/
+ENV/
+.git/
+.gitignore
+
+# Local runtime storage, SQLite databases, and generated datasets
+storage/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+data/generated/
+
+# Python caches & test artifacts
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.DS_Store

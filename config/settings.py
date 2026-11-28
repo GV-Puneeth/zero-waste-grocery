@@ -34,6 +34,14 @@ def _env_float(name: str, default: float) -> float:
     return float(value) if value is not None and value.strip() != "" else default
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    """Parse a boolean environment variable with fallback."""
+    value = os.getenv(name)
+    if value is None or value.strip() == "":
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
 @dataclass(frozen=True)
 class AppConfig:
     """General application runtime metadata."""
@@ -96,6 +104,18 @@ class RiskConfig:
 
 
 @dataclass(frozen=True)
+class DemoAuthConfig:
+    """Server-side demo quick-login configuration (never exposed as plaintext in UI)."""
+
+    enabled: bool
+    admin_username: str
+    admin_password: str
+    demo_user_username: str
+    demo_user_password: str
+    demo_user_store_id: str
+
+
+@dataclass(frozen=True)
 class Settings:
     """Root application settings container."""
 
@@ -105,6 +125,7 @@ class Settings:
     gemini: GeminiConfig
     forecast: ForecastConfig
     risk: RiskConfig
+    demo_auth: DemoAuthConfig
 
 
 @lru_cache(maxsize=1)
@@ -121,10 +142,32 @@ def get_settings() -> Settings:
         PROJECT_ROOT,
     )
 
+    app_env = os.getenv("APP_ENV", "development").strip()
+    is_production = app_env.lower() == "production"
+    demo_enabled = False if is_production else _env_bool("DEMO_AUTH_ENABLED", True)
+    demo_admin_pwd = (
+        ""
+        if is_production
+        else (
+            os.getenv("DEMO_ADMIN_PASSWORD")
+            or os.getenv("ZW_ADMIN_PASSWORD")
+            or "ZW_Admin#2026"
+        )
+    )
+    demo_user_pwd = (
+        ""
+        if is_production
+        else (
+            os.getenv("DEMO_USER_PASSWORD")
+            or os.getenv("ZW_DEMO_USER_PASSWORD")
+            or "ZW_DemoCentral#2026"
+        )
+    )
+
     return Settings(
         app=AppConfig(
             name=os.getenv("APP_NAME", "Zero-Waste Grocery"),
-            env=os.getenv("APP_ENV", "development"),
+            env=app_env,
             log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
         ),
         paths=PathConfig(
@@ -151,5 +194,13 @@ def get_settings() -> Settings:
             high_threshold=_env_float("RISK_HIGH_THRESHOLD", 0.70),
             critical_threshold=_env_float("RISK_CRITICAL_THRESHOLD", 0.85),
             expiry_lookahead_days=_env_int("EXPIRY_LOOKAHEAD_DAYS", 7),
+        ),
+        demo_auth=DemoAuthConfig(
+            enabled=demo_enabled,
+            admin_username=os.getenv("DEMO_ADMIN_USERNAME", "admin").strip().lower(),
+            admin_password=demo_admin_pwd,
+            demo_user_username=os.getenv("DEMO_USER_USERNAME", "demo_mysuru_central").strip().lower(),
+            demo_user_password=demo_user_pwd,
+            demo_user_store_id=os.getenv("DEMO_USER_STORE_ID", "STR-01").strip() or "STR-01",
         ),
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -10,7 +11,13 @@ import pandas as pd
 
 from config.settings import get_settings
 from database.connection import DatabaseConnection
-from database.schema import initialize_database
+from database.schema import (
+    ensure_database_initialized,
+    hash_password,
+    initialize_database,
+    reset_database_init_cache,
+    verify_password,
+)
 
 if TYPE_CHECKING:
     from data.simulator import SimulationResult
@@ -225,16 +232,26 @@ def save_simulation_to_db(result: SimulationResult, db: DatabaseConnection) -> d
 
 
 def _query_df(db: DatabaseConnection, sql: str, params: tuple[Any, ...] = ()) -> pd.DataFrame:
-    """Execute a read-only SQL query and return results as a DataFrame."""
-    with db.connect() as conn:
-        return pd.read_sql_query(sql, conn, params=params)
+    """Execute a strictly read-only SQL query (`PRAGMA query_only = ON`) and return a DataFrame."""
+    ensure_database_initialized(db)
+    try:
+        with db.connect(read_only=True) as conn:
+            return pd.read_sql_query(sql, conn, params=params)
+    except sqlite3.OperationalError as exc:
+        msg = str(exc).lower()
+        if "no such table" in msg or "no such column" in msg:
+            reset_database_init_cache(db.db_path)
+            ensure_database_initialized(db)
+            with db.connect(read_only=True) as conn:
+                return pd.read_sql_query(sql, conn, params=params)
+        raise
 
 
 def has_simulated_data(db: DatabaseConnection) -> bool:
     """Return True when simulated observed stores, products, and sales exist in SQLite."""
     if not db.db_path.exists():
         return False
-    with db.connect() as conn:
+    with db.connect(read_only=True) as conn:
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()}
         if not {"stores", "products", "observed_sales"}.issubset(tables):
             return False
@@ -248,15 +265,22 @@ def has_simulated_data(db: DatabaseConnection) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def load_stores_df(db: DatabaseConnection) -> pd.DataFrame:
-    """Load the six Mysuru grocery stores from observed store metadata."""
-    initialize_database(db)
+def load_stores_df(
+    db: DatabaseConnection,
+    store_id: str | None = None,
+) -> pd.DataFrame:
+    """Load Mysuru grocery store metadata (optionally restricted at SQL level to one store)."""
+    if store_id:
+        return _query_df(
+            db,
+            "SELECT * FROM stores WHERE store_id = ? ORDER BY store_id;",
+            (store_id,),
+        )
     return _query_df(db, "SELECT * FROM stores ORDER BY store_id;")
 
 
 def load_products_df(db: DatabaseConnection) -> pd.DataFrame:
     """Load the 14 grocery products catalog."""
-    initialize_database(db)
     return _query_df(db, "SELECT * FROM products ORDER BY sku_id;")
 
 
@@ -333,9 +357,14 @@ def load_observed_sales_detail_df(
     return _query_df(db, sql, tuple(params))
 
 
-def load_store_inventory_summary_df(db: DatabaseConnection) -> pd.DataFrame:
+def load_store_inventory_summary_df(
+    db: DatabaseConnection,
+    store_id: str | None = None,
+) -> pd.DataFrame:
     """Load latest observed total inventory and value grouped by Mysuru store."""
-    sql = """
+    where_sql = "WHERE st.store_id = ?" if store_id else ""
+    params: tuple[Any, ...] = (store_id,) if store_id else ()
+    sql = f"""
         SELECT
             st.store_id,
             st.store_name,
@@ -345,10 +374,11 @@ def load_store_inventory_summary_df(db: DatabaseConnection) -> pd.DataFrame:
             COUNT(b.batch_id) AS active_lots
         FROM stores st
         LEFT JOIN inventory_batches b ON b.store_id = st.store_id
+        {where_sql}
         GROUP BY st.store_id, st.store_name, st.neighborhood
         ORDER BY total_units DESC;
     """
-    return _query_df(db, sql)
+    return _query_df(db, sql, params)
 
 
 def load_category_inventory_summary_df(
@@ -432,19 +462,18 @@ def load_dashboard_snapshot(
     lookahead_days: int = 3,
     store_id: str | None = None,
 ) -> dict[str, Any]:
-    """Load aggregated observed operational KPIs and DataFrames for the Streamlit dashboard."""
-    stores_df = load_stores_df(db)
+    """Load aggregated observed operational KPIs and DataFrames for the Streamlit dashboard.
+
+    When `store_id` is supplied, every operational query is restricted at the SQLite query level.
+    """
+    stores_df = load_stores_df(db, store_id=store_id)
     products_df = load_products_df(db)
     daily_sales_df = load_observed_daily_sales_df(db, store_id=store_id)
-    store_inv_df = load_store_inventory_summary_df(db)
+    store_inv_df = load_store_inventory_summary_df(db, store_id=store_id)
     category_inv_df = load_category_inventory_summary_df(db, store_id=store_id)
     expiring_df = load_nearing_expiry_batches_df(db, lookahead_days=lookahead_days, store_id=store_id)
 
-    total_inventory_units = float(
-        store_inv_df.loc[store_inv_df["store_id"] == store_id, "total_units"].sum()
-        if store_id
-        else store_inv_df["total_units"].sum()
-    )
+    total_inventory_units = float(store_inv_df["total_units"].sum()) if not store_inv_df.empty else 0.0
     latest_date = daily_sales_df["date"].max().date().isoformat() if not daily_sales_df.empty else "N/A"
     latest_daily_sales = float(daily_sales_df["units_sold"].iloc[-1]) if not daily_sales_df.empty else 0.0
     avg_daily_sales = float(daily_sales_df["units_sold"].mean()) if not daily_sales_df.empty else 0.0
@@ -562,7 +591,7 @@ def load_latest_forecast_run(db: DatabaseConnection) -> dict[str, Any] | None:
     """Fetch metadata for the most recent LightGBM training run, if present."""
     if not db.db_path.exists():
         return None
-    with db.connect() as conn:
+    with db.connect(read_only=True) as conn:
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()}
         if "forecast_runs" not in tables:
             return None
@@ -578,7 +607,7 @@ def load_latest_forecasts_df(
     """Load the latest generated 7-day probabilistic demand forecasts."""
     if not db.db_path.exists():
         return pd.DataFrame()
-    with db.connect() as conn:
+    with db.connect(read_only=True) as conn:
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()}
         if "demand_forecasts" not in tables:
             return pd.DataFrame()
@@ -779,7 +808,6 @@ def load_latest_risk_assessments(
     """
     if not db.db_path.exists():
         return pd.DataFrame()
-    initialize_database(db)
 
     latest_run_sql = """
         SELECT run_id FROM monte_carlo_risk_assessments
@@ -826,7 +854,6 @@ def load_latest_scenario_comparisons(
     """Load the latest paired No-Replenishment vs Policy-Replenishment comparison records."""
     if not db.db_path.exists():
         return pd.DataFrame()
-    initialize_database(db)
 
     latest_run_sql = """
         SELECT run_id FROM monte_carlo_scenario_comparisons
@@ -859,11 +886,11 @@ def load_latest_scenario_comparisons(
 def load_risk_run_metadata(
     db: DatabaseConnection,
     scenario: str = "policy_replenishment",
+    store_id: str | None = None,
 ) -> dict | None:
     """Return metadata about the latest Monte Carlo risk run for the requested scenario."""
     if not db.db_path.exists():
         return None
-    initialize_database(db)
 
     run_df = _query_df(
         db,
@@ -874,7 +901,13 @@ def load_risk_run_metadata(
     latest_run_id = str(run_df.iloc[0]["run_id"])
 
     def _query_meta(target_scenario: str) -> pd.DataFrame:
-        sql = """
+        extra_where = "AND store_id = ?" if store_id else ""
+        params: tuple[Any, ...] = (
+            (latest_run_id, target_scenario, store_id)
+            if store_id
+            else (latest_run_id, target_scenario)
+        )
+        sql = f"""
             SELECT
                 run_id,
                 scenario,
@@ -886,10 +919,10 @@ def load_risk_run_metadata(
                 SUM(CASE WHEN risk_category = 'GREEN' THEN 1 ELSE 0 END) AS green_count,
                 simulation_count
             FROM monte_carlo_risk_assessments
-            WHERE run_id = ? AND scenario = ?
+            WHERE run_id = ? AND scenario = ? {extra_where}
             GROUP BY run_id, scenario, simulation_count;
         """
-        return _query_df(db, sql, (latest_run_id, target_scenario))
+        return _query_df(db, sql, params)
 
     df = _query_meta(scenario)
     if df.empty and scenario == "policy_replenishment":
@@ -899,15 +932,20 @@ def load_risk_run_metadata(
     return df.iloc[0].to_dict()
 
 
-def load_all_active_inventory_lots(db: DatabaseConnection) -> pd.DataFrame:
-    """Load all active observed inventory lots with positive remaining quantity.
+def load_all_active_inventory_lots(
+    db: DatabaseConnection,
+    store_id: str | None = None,
+) -> pd.DataFrame:
+    """Load active observed inventory lots with positive remaining quantity (SQL store-scoped).
 
     Returns columns: batch_id, store_id, sku_id, received_date, expiry_date,
     initial_qty, observed_remaining_qty, unit_cost, current_price, status.
 
     Strictly observed data — never reads from ground_truth tables.
     """
-    sql = """
+    store_filter = "AND l.store_id = ?" if store_id else ""
+    params: tuple[Any, ...] = (store_id,) if store_id else ()
+    sql = f"""
         SELECT
             l.batch_id,
             l.store_id,
@@ -922,9 +960,10 @@ def load_all_active_inventory_lots(db: DatabaseConnection) -> pd.DataFrame:
         FROM inventory_lots_observed l
         WHERE l.observed_remaining_qty > 0
           AND l.status NOT IN ('expired', 'depleted')
+          {store_filter}
         ORDER BY l.store_id ASC, l.sku_id ASC, l.expiry_date ASC;
     """
-    df = _query_df(db, sql)
+    df = _query_df(db, sql, params)
     if not df.empty:
         df["expiry_date"] = pd.to_datetime(df["expiry_date"]).dt.date
         df["received_date"] = pd.to_datetime(df["received_date"]).dt.date
@@ -1027,7 +1066,6 @@ def load_latest_agent_recommendations(
     """Load recommendations from the latest advisory run joined with store & product names."""
     if not db.db_path.exists():
         return pd.DataFrame()
-    initialize_database(db)
 
     run_df = _query_df(
         db,
@@ -1046,8 +1084,8 @@ def load_latest_agent_recommendations(
         filters.append("r.agent_role = ?")
         params.append(agent_role)
     if approval_status:
-        filters.append("r.approval_status = ?")
-        params.append(approval_status)
+        filters.append("UPPER(TRIM(r.approval_status)) = ?")
+        params.append(str(approval_status).strip().upper())
 
     where_clause = " AND ".join(filters)
     sql = f"""
@@ -1068,7 +1106,7 @@ def load_latest_agent_recommendations(
             r.expected_waste_reduction_units,
             r.expected_recovery_value,
             r.confidence,
-            r.approval_status,
+            UPPER(TRIM(r.approval_status)) AS approval_status,
             r.approved_by,
             r.reviewed_at,
             r.review_notes,
@@ -1084,11 +1122,13 @@ def load_latest_agent_recommendations(
     return _query_df(db, sql, tuple(params))
 
 
-def load_agent_run_summary(db: DatabaseConnection) -> dict[str, Any] | None:
+def load_agent_run_summary(
+    db: DatabaseConnection,
+    store_id: str | None = None,
+) -> dict[str, Any] | None:
     """Return summary counts and expected recovery totals for the latest agent advisory run."""
     if not db.db_path.exists():
         return None
-    initialize_database(db)
 
     run_df = _query_df(
         db,
@@ -1098,7 +1138,9 @@ def load_agent_run_summary(db: DatabaseConnection) -> dict[str, Any] | None:
         return None
     latest_run_id = str(run_df.iloc[0]["run_id"])
 
-    sql = """
+    store_where = "AND store_id = ?" if store_id else ""
+    params: tuple[Any, ...] = (latest_run_id, store_id) if store_id else (latest_run_id,)
+    sql = f"""
         SELECT
             run_id,
             COUNT(*) AS total_count,
@@ -1111,10 +1153,10 @@ def load_agent_run_summary(db: DatabaseConnection) -> dict[str, Any] | None:
             COALESCE(SUM(expected_recovery_value), 0.0) AS total_recovery_value,
             MIN(created_at) AS created_at
         FROM agent_recommendations
-        WHERE run_id = ?
+        WHERE run_id = ? {store_where}
         GROUP BY run_id;
     """
-    df = _query_df(db, sql, (latest_run_id,))
+    df = _query_df(db, sql, params)
     return df.iloc[0].to_dict() if not df.empty else None
 
 
@@ -1124,11 +1166,13 @@ def update_recommendation_approval(
     approval_status: str,
     approved_by: str = "Store Manager",
     review_notes: str = "",
+    store_id: str | None = None,
 ) -> bool:
     """Record a human approval/rejection decision WITHOUT executing operational transactions.
 
     Operational inventory, purchase receipts, promotions, and batches remain strictly
     unmodified; this updates governance status on `agent_recommendations` only.
+    When `store_id` is provided, SQL-level scoping prevents cross-store modification.
     """
     from datetime import datetime, timezone
 
@@ -1144,16 +1188,402 @@ def update_recommendation_approval(
     notes = str(review_notes).strip()
 
     with db.connect() as conn:
+        if store_id:
+            cur = conn.execute(
+                """
+                UPDATE agent_recommendations
+                SET approval_status = ?,
+                    approved_by = ?,
+                    reviewed_at = ?,
+                    review_notes = ?
+                WHERE recommendation_id = ? AND store_id = ?;
+                """,
+                (normalized_status, reviewer, reviewed_ts, notes, recommendation_id, store_id),
+            )
+        else:
+            cur = conn.execute(
+                """
+                UPDATE agent_recommendations
+                SET approval_status = ?,
+                    approved_by = ?,
+                    reviewed_at = ?,
+                    review_notes = ?
+                WHERE recommendation_id = ?;
+                """,
+                (normalized_status, reviewer, reviewed_ts, notes, recommendation_id),
+            )
+        return bool(cur.rowcount and cur.rowcount > 0)
+
+
+# ---------------------------------------------------------------------------
+# Role-Based Authentication & User Account Queries
+# ---------------------------------------------------------------------------
+
+
+def get_active_user_by_username(
+    db: DatabaseConnection,
+    username: str,
+) -> dict[str, Any] | None:
+    """Fetch an approved, active user account joined with Mysuru store metadata (excludes password_hash)."""
+    cleaned = str(username or "").strip().lower()
+    if not cleaned:
+        return None
+    sql = """
+        SELECT
+            u.user_id,
+            u.username,
+            u.email,
+            u.display_name,
+            u.role,
+            u.assigned_store_id,
+            st.store_name AS assigned_store_name,
+            u.account_status,
+            u.is_active,
+            u.created_at,
+            u.approved_at,
+            u.approved_by
+        FROM app_users u
+        LEFT JOIN stores st ON st.store_id = u.assigned_store_id
+        WHERE lower(u.username) = ? AND u.is_active = 1 AND u.account_status = 'APPROVED'
+        LIMIT 1;
+    """
+    df = _query_df(db, sql, (cleaned,))
+    if df.empty:
+        return None
+    record = df.iloc[0].to_dict()
+    if record.get("role") == "store_user" and not record.get("assigned_store_id"):
+        return None
+    return record
+
+
+def authenticate_user_with_status(
+    db: DatabaseConnection,
+    username: str,
+    password: str,
+) -> tuple[dict[str, Any] | None, str]:
+    """Verify credentials against PBKDF2 hash and report approval state without leaking status to wrong passwords."""
+    cleaned = str(username or "").strip().lower()
+    if not cleaned or not password:
+        return None, "invalid_credentials"
+    ensure_database_initialized(db)
+    with db.connect(read_only=True) as conn:
+        row = conn.execute(
+            """
+            SELECT
+                u.user_id,
+                u.username,
+                u.email,
+                u.password_hash,
+                u.display_name,
+                u.role,
+                u.assigned_store_id,
+                st.store_name AS assigned_store_name,
+                u.account_status,
+                u.is_active
+            FROM app_users u
+            LEFT JOIN stores st ON st.store_id = u.assigned_store_id
+            WHERE lower(u.username) = ?
+            LIMIT 1;
+            """,
+            (cleaned,),
+        ).fetchone()
+    if row is None:
+        return None, "invalid_credentials"
+    if not verify_password(password, str(row["password_hash"])):
+        return None, "invalid_credentials"
+
+    acct_status = str(row["account_status"] or "APPROVED").upper()
+    if acct_status == "PENDING":
+        return None, "pending"
+    if acct_status == "REJECTED" or int(row["is_active"] or 0) != 1:
+        return None, "rejected"
+    if str(row["role"]) == "store_user" and not row["assigned_store_id"]:
+        return None, "rejected"
+
+    return (
+        {
+            "user_id": int(row["user_id"]),
+            "username": str(row["username"]),
+            "email": str(row["email"] or ""),
+            "display_name": str(row["display_name"]),
+            "role": str(row["role"]),
+            "assigned_store_id": str(row["assigned_store_id"]) if row["assigned_store_id"] else None,
+            "assigned_store_name": str(row["assigned_store_name"]) if row["assigned_store_name"] else None,
+            "account_status": acct_status,
+        },
+        "ok",
+    )
+
+
+def authenticate_user(
+    db: DatabaseConnection,
+    username: str,
+    password: str,
+) -> dict[str, Any] | None:
+    """Verify credentials against PBKDF2-HMAC-SHA256 hash and return safe profile only when APPROVED."""
+    profile, status_code = authenticate_user_with_status(db, username=username, password=password)
+    return profile if status_code == "ok" else None
+
+
+def list_app_users_df(
+    db: DatabaseConnection,
+    account_status: str | None = None,
+) -> pd.DataFrame:
+    """Return user directory metadata without exposing password hashes."""
+    where_sql = ""
+    params: tuple[Any, ...] = ()
+    if account_status:
+        where_sql = "WHERE u.account_status = ?"
+        params = (str(account_status).strip().upper(),)
+
+    sql = f"""
+        SELECT
+            u.user_id,
+            u.username,
+            u.email,
+            u.display_name,
+            u.role,
+            u.assigned_store_id,
+            COALESCE(st.store_name, '') AS assigned_store_name,
+            u.account_status,
+            u.is_active,
+            u.created_at,
+            u.approved_at,
+            u.approved_by
+        FROM app_users u
+        LEFT JOIN stores st ON st.store_id = u.assigned_store_id
+        {where_sql}
+        ORDER BY
+            CASE u.account_status WHEN 'PENDING' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END,
+            CASE WHEN u.role = 'admin' THEN 0 ELSE 1 END,
+            u.created_at DESC,
+            u.username ASC;
+    """
+    return _query_df(db, sql, params)
+
+
+def count_pending_user_registrations(db: DatabaseConnection) -> int:
+    """Return count of store user accounts currently awaiting administrator approval."""
+    df = _query_df(
+        db,
+        "SELECT COUNT(*) AS cnt FROM app_users WHERE account_status = 'PENDING';",
+    )
+    return int(df.iloc[0]["cnt"]) if not df.empty else 0
+
+
+def register_store_user(
+    db: DatabaseConnection,
+    full_name: str,
+    email: str,
+    username: str,
+    password: str,
+    confirm_password: str,
+    assigned_store_id: str,
+) -> dict[str, Any]:
+    """Register a new Store User account in PENDING status (never allows admin self-registration)."""
+    import re
+    from datetime import datetime, timezone
+    from data.products import MYSURU_STORES
+
+    clean_name = str(full_name or "").strip()
+    clean_email = str(email or "").strip().lower()
+    clean_username = str(username or "").strip().lower()
+    clean_store = str(assigned_store_id or "").strip()
+
+    if len(clean_name) < 2:
+        raise ValueError("Please enter your full name (at least 2 characters).")
+    if not clean_email or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", clean_email):
+        raise ValueError("Please enter a valid email address.")
+    if not re.match(r"^[a-z0-9_.-]{3,32}$", clean_username):
+        raise ValueError(
+            "Username must be 3–32 characters using lowercase letters, numbers, dots, hyphens, or underscores."
+        )
+    if not password or len(password) < 8:
+        raise ValueError("Password must be at least 8 characters long.")
+    if password != confirm_password:
+        raise ValueError("Password and Confirm Password do not match.")
+    if not clean_store:
+        raise ValueError("Please select your assigned Mysuru store.")
+
+    ensure_database_initialized(db)
+    pwd_hash = hash_password(password)
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    try:
+        with db.connect() as conn:
+            store_rows = {
+                str(r[0]) for r in conn.execute("SELECT store_id FROM stores;").fetchall()
+            }
+            valid_stores = store_rows if store_rows else {s.store_id for s in MYSURU_STORES}
+            if clean_store not in valid_stores:
+                raise ValueError(f"Invalid store selection: {clean_store!r}.")
+
+            dup_user = conn.execute(
+                "SELECT 1 FROM app_users WHERE lower(username) = ? LIMIT 1;",
+                (clean_username,),
+            ).fetchone()
+            if dup_user is not None:
+                raise ValueError(f"Username '{clean_username}' is already registered.")
+
+            dup_email = conn.execute(
+                "SELECT 1 FROM app_users WHERE lower(email) = ? AND length(trim(email)) > 0 LIMIT 1;",
+                (clean_email,),
+            ).fetchone()
+            if dup_email is not None:
+                raise ValueError(f"An account with email '{clean_email}' already exists.")
+
+            cur = conn.execute(
+                """
+                INSERT INTO app_users (
+                    username, email, password_hash, display_name, role, assigned_store_id,
+                    account_status, is_active, created_at, approved_at, approved_by
+                ) VALUES (?, ?, ?, ?, 'store_user', ?, 'PENDING', 0, ?, '', '');
+                """,
+                (clean_username, clean_email, pwd_hash, clean_name, clean_store, now_iso),
+            )
+            new_id = int(cur.lastrowid or 0)
+    except sqlite3.IntegrityError as exc:
+        err_lower = str(exc).lower()
+        if "username" in err_lower:
+            raise ValueError(f"Username '{clean_username}' is already registered.") from None
+        if "email" in err_lower or "idx_app_users_unique_email" in err_lower:
+            raise ValueError(f"An account with email '{clean_email}' already exists.") from None
+        raise ValueError(
+            "Unable to complete registration because that username or email is already in use."
+        ) from None
+
+    return {
+        "user_id": new_id,
+        "username": clean_username,
+        "email": clean_email,
+        "display_name": clean_name,
+        "role": "store_user",
+        "assigned_store_id": clean_store,
+        "account_status": "PENDING",
+        "is_active": 0,
+        "created_at": now_iso,
+    }
+
+
+def review_user_registration(
+    db: DatabaseConnection,
+    user_id: int,
+    decision: str,
+    reviewed_by: str,
+) -> bool:
+    """Approve or reject a user account registration (requires an active admin reviewer)."""
+    from datetime import datetime, timezone
+
+    norm_decision = str(decision or "").strip().upper()
+    if norm_decision not in {"APPROVED", "REJECTED"}:
+        raise ValueError("decision must be 'APPROVED' or 'REJECTED'.")
+
+    reviewer_clean = str(reviewed_by or "").strip().lower()
+    if not reviewer_clean:
+        raise PermissionError("Administrator username is required to review accounts.")
+
+    initialize_database(db)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    new_active = 1 if norm_decision == "APPROVED" else 0
+
+    with db.connect() as conn:
+        admin_check = conn.execute(
+            """
+            SELECT 1 FROM app_users
+            WHERE lower(username) = ? AND role = 'admin' AND is_active = 1 AND account_status = 'APPROVED'
+            LIMIT 1;
+            """,
+            (reviewer_clean,),
+        ).fetchone()
+        if admin_check is None:
+            raise PermissionError("Only an active Administrator can approve or reject user accounts.")
+
         cur = conn.execute(
             """
-            UPDATE agent_recommendations
-            SET approval_status = ?,
-                approved_by = ?,
-                reviewed_at = ?,
-                review_notes = ?
-            WHERE recommendation_id = ?;
+            UPDATE app_users
+            SET account_status = ?,
+                is_active = ?,
+                approved_at = ?,
+                approved_by = ?
+            WHERE user_id = ? AND role = 'store_user';
             """,
-            (normalized_status, reviewer, reviewed_ts, notes, recommendation_id),
+            (norm_decision, new_active, now_iso, reviewer_clean, int(user_id)),
         )
         return bool(cur.rowcount and cur.rowcount > 0)
+
+
+def upsert_app_user(
+    db: DatabaseConnection,
+    username: str,
+    password: str,
+    display_name: str,
+    role: str,
+    assigned_store_id: str | None = None,
+    is_active: bool = True,
+    email: str = "",
+    account_status: str | None = None,
+) -> None:
+    """Create or update an application user account with a fresh PBKDF2 password hash."""
+    from datetime import datetime, timezone
+
+    cleaned_user = str(username or "").strip().lower()
+    clean_email = str(email or "").strip().lower()
+    norm_role = str(role or "").strip().lower()
+    if not cleaned_user:
+        raise ValueError("username must not be empty.")
+    if norm_role not in {"admin", "store_user"}:
+        raise ValueError("role must be 'admin' or 'store_user'.")
+    store_val = str(assigned_store_id).strip() if assigned_store_id else None
+    if norm_role == "admin" and store_val is not None:
+        raise ValueError("admin users must have assigned_store_id=None.")
+    if norm_role == "store_user" and not store_val:
+        raise ValueError("store_user accounts require a non-empty assigned_store_id.")
+
+    resolved_status = (
+        str(account_status).strip().upper()
+        if account_status
+        else ("APPROVED" if is_active else "REJECTED")
+    )
+    if resolved_status not in {"PENDING", "APPROVED", "REJECTED"}:
+        raise ValueError("account_status must be 'PENDING', 'APPROVED', or 'REJECTED'.")
+    effective_active = 1 if (is_active and resolved_status == "APPROVED") else 0
+
+    initialize_database(db)
+    pwd_hash = hash_password(password)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    approved_ts = now_iso if resolved_status == "APPROVED" else ""
+    approved_who = "admin_provision" if resolved_status == "APPROVED" else ""
+
+    with db.connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO app_users (
+                username, email, password_hash, display_name, role, assigned_store_id,
+                account_status, is_active, created_at, approved_at, approved_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(username) DO UPDATE SET
+                email = CASE WHEN excluded.email != '' THEN excluded.email ELSE app_users.email END,
+                password_hash = excluded.password_hash,
+                display_name = excluded.display_name,
+                role = excluded.role,
+                assigned_store_id = excluded.assigned_store_id,
+                account_status = excluded.account_status,
+                is_active = excluded.is_active,
+                approved_at = CASE WHEN excluded.approved_at != '' THEN excluded.approved_at ELSE app_users.approved_at END,
+                approved_by = CASE WHEN excluded.approved_by != '' THEN excluded.approved_by ELSE app_users.approved_by END;
+            """,
+            (
+                cleaned_user,
+                clean_email,
+                pwd_hash,
+                display_name.strip(),
+                norm_role,
+                store_val,
+                resolved_status,
+                effective_active,
+                now_iso,
+                approved_ts,
+                approved_who,
+            ),
+        )
 

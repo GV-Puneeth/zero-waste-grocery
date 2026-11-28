@@ -412,12 +412,25 @@ class MonteCarloRiskEngineTests(unittest.TestCase):
         self.assertEqual(len(comp_db_df), 84)
         self.assertIsNotNone(meta)
 
+        from dashboard.auth import AUTH_SESSION_KEY, build_user_session
+        from database.db import get_active_user_by_username
+
         project_root = Path(__file__).resolve().parent.parent
         app_path = project_root / "app.py"
-        at = AppTest.from_file(str(app_path), default_timeout=30).run()
+        admin_rec = get_active_user_by_username(db, "admin")
+        assert admin_rec is not None
+        sess = build_user_session(admin_rec)
+        at = AppTest.from_file(str(app_path), default_timeout=30)
+        at.session_state[AUTH_SESSION_KEY] = {
+            "username": sess.username,
+            "role": sess.role,
+            "assigned_store_id": sess.assigned_store_id,
+            "token": sess.token,
+        }
+        at.run()
         self.assertFalse(at.exception, f"AppTest Overview error: {at.exception}")
-        at.sidebar.radio[0].set_value("Spoilage Risk").run()
-        self.assertFalse(at.exception, f"AppTest Spoilage Risk error: {at.exception}")
+        at.sidebar.radio[0].set_value("Prevent Food Waste").run()
+        self.assertFalse(at.exception, f"AppTest Prevent Food Waste error: {at.exception}")
         self.assertGreaterEqual(len(at.metric), 10)
         self.assertGreaterEqual(len(at.dataframe), 2)
 

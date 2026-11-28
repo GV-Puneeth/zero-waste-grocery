@@ -2,8 +2,13 @@
 
 from database.connection import DatabaseConnection
 from database.db import (
+    authenticate_user,
+    authenticate_user_with_status,
+    count_pending_user_registrations,
+    get_active_user_by_username,
     get_database,
     has_simulated_data,
+    list_app_users_df,
     load_agent_run_summary,
     load_all_active_inventory_lots,
     load_category_inventory_summary_df,
@@ -22,6 +27,8 @@ from database.db import (
     load_risk_run_metadata,
     load_store_inventory_summary_df,
     load_stores_df,
+    register_store_user,
+    review_user_registration,
     save_7day_forecasts,
     save_agent_recommendations,
     save_forecast_run,
@@ -29,16 +36,30 @@ from database.db import (
     save_scenario_comparisons,
     save_simulation_to_db,
     update_recommendation_approval,
+    upsert_app_user,
 )
 from database.repository import ZeroWasteRepository
-from database.schema import initialize_database
+from database.schema import (
+    ensure_database_initialized,
+    hash_password,
+    initialize_database,
+    reset_database_init_cache,
+    verify_password,
+)
 
 __all__ = [
     "DatabaseConnection",
     "ZeroWasteRepository",
+    "authenticate_user",
+    "authenticate_user_with_status",
+    "count_pending_user_registrations",
+    "ensure_database_initialized",
+    "get_active_user_by_username",
     "get_database",
     "has_simulated_data",
+    "hash_password",
     "initialize_database",
+    "list_app_users_df",
     "load_agent_run_summary",
     "load_all_active_inventory_lots",
     "load_category_inventory_summary_df",
@@ -57,6 +78,9 @@ __all__ = [
     "load_risk_run_metadata",
     "load_store_inventory_summary_df",
     "load_stores_df",
+    "register_store_user",
+    "reset_database_init_cache",
+    "review_user_registration",
     "save_7day_forecasts",
     "save_agent_recommendations",
     "save_forecast_run",
@@ -64,4 +88,6 @@ __all__ = [
     "save_scenario_comparisons",
     "save_simulation_to_db",
     "update_recommendation_approval",
+    "upsert_app_user",
+    "verify_password",
 ]

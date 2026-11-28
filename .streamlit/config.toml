@@ -1,0 +1,11 @@
+[server]
+runOnSave = true
+fileWatcherType = "poll"
+
+[theme]
+base = "dark"
+primaryColor = "#36B37E"
+backgroundColor = "#151719"
+secondaryBackgroundColor = "#1D2024"
+textColor = "#FFFFFF"
+font = "sans serif"
