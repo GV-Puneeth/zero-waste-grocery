@@ -17,7 +17,7 @@ import streamlit as st
 
 from config.settings import Settings, get_settings
 from data.products import MYSURU_STORES
-from dashboard.styles import BG_CARD, BG_SIDEBAR, BORDER_CARD, COLOR_GREEN, TEXT_PRIMARY, TEXT_SECONDARY
+from dashboard.styles import THEME_STATE_KEY, render_theme_switcher
 from database.connection import DatabaseConnection
 from database.db import (
     authenticate_user_with_status,
@@ -50,6 +50,7 @@ _APP_STATE_PREFIXES: tuple[str, ...] = (
     "demand_",
     "waste_",
     "perf_",
+    "users_",
 )
 
 # Fallback per-process secret when AUTH_SESSION_SECRET is not set in Cloud environment.
@@ -252,12 +253,13 @@ def login_demo_store_user(db: DatabaseConnection, settings: Settings) -> UserSes
 def logout_user() -> None:
     """Clear application-owned authentication, registration, filter, and form state safely.
 
-    Never invokes `st.session_state.clear()` so Streamlit's internal framework keys remain intact.
+    Never invokes `st.session_state.clear()` so Streamlit's internal framework keys and
+    the user's selected UI theme (`ui_theme_mode`) remain intact.
     """
     existing_keys = list(st.session_state.keys())
     for key in existing_keys:
         key_str = str(key)
-        if key_str.startswith(("_", "$$", "FormSubmitter:")):
+        if key_str.startswith(("_", "$$", "FormSubmitter:", "theme_toggle_")) or key_str == THEME_STATE_KEY:
             continue
         if key_str in {AUTH_SESSION_KEY, SELECTED_STORE_STATE_KEY} or key_str.startswith(
             _APP_STATE_PREFIXES
@@ -365,27 +367,29 @@ def _load_registration_store_options(db: DatabaseConnection) -> dict[str, str]:
 
 
 def render_login_screen(db: DatabaseConnection, settings: Settings | str) -> None:
-    """Render polished dark SaaS authentication portal with Demo Access, Sign In, and Registration."""
+    """Render polished, compact Light/Dark SaaS authentication portal with unclipped theme switcher."""
     resolved_settings = settings if isinstance(settings, Settings) else get_settings()
     safe_app = html.escape(resolved_settings.app.name if isinstance(settings, Settings) else str(settings))
 
-    _, center_col, _ = st.columns([0.95, 2.1, 0.95])
+    _, center_col, _ = st.columns([0.85, 2.3, 0.85])
     with center_col:
+        pill_col, toggle_col = st.columns([1.45, 1.0], vertical_alignment="center")
+        with pill_col:
+            st.markdown(
+                '<div class="zw-auth-topbar-pill">'
+                '<span class="zw-badge zw-badge-green">🌱 Mysuru Perishables Intelligence</span>'
+                "</div>",
+                unsafe_allow_html=True,
+            )
+        with toggle_col:
+            st.markdown('<span id="zw-login-toggle-anchor"></span>', unsafe_allow_html=True)
+            render_theme_switcher(location="login")
+
         st.markdown(
             f"""
-            <div style="
-                background-color:{BG_CARD};
-                border:1px solid {BORDER_CARD};
-                border-top:4px solid {COLOR_GREEN};
-                border-radius:14px;
-                padding:24px 28px 18px 28px;
-                margin-top:1.8rem;
-                margin-bottom:1rem;
-            ">
-                <div style="font-size:1.45rem;font-weight:800;color:{TEXT_PRIMARY};margin-bottom:6px;">
-                    🥬 {safe_app}
-                </div>
-                <div style="font-size:0.93rem;color:{TEXT_SECONDARY};line-height:1.5;">
+            <div class="zw-auth-hero">
+                <div class="zw-auth-hero-title">🥬 {safe_app}</div>
+                <div class="zw-auth-hero-sub">
                     Keep shelves fresh, prevent food waste before expiry, and protect daily profit across Mysuru grocery stores.
                 </div>
             </div>
@@ -396,28 +400,22 @@ def render_login_screen(db: DatabaseConnection, settings: Settings | str) -> Non
         # --- 1. Server-Side One-Click Quick Demo Access (No Passwords Exposed in UI) ---
         if resolved_settings.demo_auth.enabled:
             st.markdown(
-                f"""
-                <div style="
-                    background-color:{BG_SIDEBAR};
-                    border:1px solid {BORDER_CARD};
-                    border-radius:12px;
-                    padding:14px 18px 10px 18px;
-                    margin-bottom:0.75rem;
-                ">
-                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                        <span style="font-size:0.95rem;font-weight:700;color:{TEXT_PRIMARY};">
+                """
+                <div class="zw-auth-demo-box">
+                    <div class="zw-card-header">
+                        <span class="zw-card-title" style="font-size:0.9rem;">
                             Instant Demo Access
                         </span>
                         <span class="zw-badge zw-badge-green">One-Click Preview</span>
                     </div>
-                    <div style="font-size:0.84rem;color:{TEXT_SECONDARY};margin-top:4px;">
-                        Explore the live platform immediately as a 6-store Administrator or as the Mysuru Central Store Manager.
+                    <div class="zw-card-body" style="font-size:0.82rem;margin-top:2px;line-height:1.38;">
+                        Explore live as a 6-store Administrator or as the Mysuru Central Store Manager.
                     </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            q1, q2 = st.columns(2)
+            q1, q2 = st.columns(2, gap="small")
             with q1:
                 if st.button(
                     "⚡ Admin Login",
@@ -430,7 +428,10 @@ def render_login_screen(db: DatabaseConnection, settings: Settings | str) -> Non
                         st.rerun()
                     else:
                         st.error("Demo Admin account is currently unavailable.")
-                st.caption("View & compare all 6 Mysuru stores")
+                st.markdown(
+                    '<div class="zw-auth-btn-hint">View &amp; compare all 6 Mysuru stores</div>',
+                    unsafe_allow_html=True,
+                )
             with q2:
                 if st.button(
                     "🏪 Try Demo User",
@@ -442,9 +443,15 @@ def render_login_screen(db: DatabaseConnection, settings: Settings | str) -> Non
                         st.rerun()
                     else:
                         st.error("Demo Store User account is currently unavailable.")
-                st.caption("Explore Mysuru Central store dashboard")
+                st.markdown(
+                    '<div class="zw-auth-btn-hint">Explore Mysuru Central dashboard</div>',
+                    unsafe_allow_html=True,
+                )
 
-            st.divider()
+            st.markdown(
+                '<div class="zw-auth-divider"><span>or sign in with account</span></div>',
+                unsafe_allow_html=True,
+            )
 
         # --- 2. Standard Sign In & Store User Account Registration ---
         tab_signin, tab_register = st.tabs(["Sign In", "Create Account"])

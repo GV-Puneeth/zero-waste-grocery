@@ -3,9 +3,9 @@ runOnSave = true
 fileWatcherType = "poll"
 
 [theme]
-base = "dark"
-primaryColor = "#36B37E"
-backgroundColor = "#151719"
-secondaryBackgroundColor = "#1D2024"
-textColor = "#FFFFFF"
+base = "light"
+primaryColor = "#16A34A"
+backgroundColor = "#F6F8FA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#111827"
 font = "sans serif"

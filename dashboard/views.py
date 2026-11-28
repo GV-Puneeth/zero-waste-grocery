@@ -48,16 +48,25 @@ from dashboard.charts import (
 )
 from dashboard.layout import configure_page, render_sidebar
 from dashboard.styles import (
+    build_recommendation_impact_metrics,
+    build_recommendation_title,
+    classify_recommendation_priority,
     format_inr,
     friendly_action_category,
     friendly_recommendation_details,
+    get_agent_identity,
     inject_saas_styles,
+    render_agent_roster_strip,
     render_alert_card,
     render_alert_summary_strip,
     render_comparison_card,
+    render_decision_recorded_bar,
     render_empty_state,
+    render_governance_workflow_banner,
+    render_info_notice,
     render_priority_card,
     render_recommendation_card,
+    render_section_header,
     render_trend_card,
     render_user_registration_card,
     render_welcome_banner,
@@ -131,7 +140,7 @@ def _render_overview_store_selector(
             st.session_state[SELECTED_STORE_STATE_KEY] = chosen_sid
             st.session_state["zw_sidebar_store_select"] = chosen_lbl
 
-        sel_col, info_col = st.columns([1.4, 2.6])
+        sel_col, info_col = st.columns([1.3, 2.7], vertical_alignment="bottom")
         with sel_col:
             st.selectbox(
                 "Select Store View",
@@ -141,14 +150,22 @@ def _render_overview_store_selector(
             )
         with info_col:
             scope_desc = (
-                "Comparing all 6 Mysuru grocery stores side by side. Choose any single store on the left to inspect its shelves."
+                "Comparing all 6 Mysuru grocery stores side by side. Select any individual store on the left to inspect its shelves."
                 if authorized_store_id is None
-                else f"Showing live shelf stock, alerts, and savings opportunities for {expected_label}."
+                else f"Showing live shelf stock, active alerts, and projected savings opportunities for {expected_label}."
             )
-            st.caption(scope_desc)
+            st.markdown(
+                f'<div class="zw-scope-note">🏪 {html.escape(scope_desc)}</div>',
+                unsafe_allow_html=True,
+            )
     else:
         store_lbl = user.assigned_store_name or user.assigned_store_id or "Assigned Store"
-        st.caption(f"🔒 Assigned Store Dashboard: Showing live shelf stock, alerts, and actions for **{store_lbl}** only.")
+        st.markdown(
+            f'<div class="zw-scope-note" style="margin-bottom:0.65rem;">'
+            f"🔒 <strong>Assigned Store Scope:</strong> Showing live shelf stock, alerts, and actions for "
+            f"<strong>{html.escape(store_lbl)}</strong> only.</div>",
+            unsafe_allow_html=True,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -199,37 +216,39 @@ def _render_overview(
     )
     pending_actions = int(len(pending_recs))
 
-    k1, k2, k3, k4 = st.columns(4)
+    k1, k2, k3, k4 = st.columns(4, gap="small")
     k1.metric(
-        "Items Needing Attention",
+        "🎯 Items Needing Attention",
         f"{attention_count}",
         delta=f"{pending_actions} pending review" if pending_actions > 0 else "No pending actions",
         delta_color="off",
     )
     k2.metric(
-        f"Near-Expiry Stock (≤{lookahead_days}d)",
+        f"⏳ Near-Expiry Stock (≤{lookahead_days}d)",
         f"{snapshot['expiring_units']:,.0f} units",
-        delta=f"{snapshot['expiring_batches_count']} batches",
+        delta=f"{snapshot['expiring_batches_count']} active batches",
         delta_color="off",
     )
     k3.metric(
-        "Expected Food Waste (7d)",
+        "📉 Expected Food Waste (7d)",
         f"{expected_waste_units:,.0f} units",
-        delta=f"At-risk value: {format_inr(expected_waste_cost)}",
+        delta=f"At-risk: {format_inr(expected_waste_cost)}",
         delta_color="inverse",
     )
     k4.metric(
-        "Projected Benefit (Pending)",
+        "🌿 Projected Benefit (Pending)",
         format_inr(pending_projected_inr),
         delta=f"Authorized: {format_inr(approved_projected_inr)}",
-        delta_color="off",
+        delta_color="normal",
     )
 
     # --- Alerts & Notifications Summary Section on Overview ---
-    hdr_col, btn_col = st.columns([3.2, 1.0])
+    hdr_col, btn_col = st.columns([3.3, 1.0], vertical_alignment="bottom")
     with hdr_col:
-        st.markdown("### Alerts & Notifications")
-        st.caption("Immediate alerts for low stock, extra stock, near-expiry packs, and rising shopper demand.")
+        render_section_header(
+            "Alerts & Notifications",
+            "Immediate operational signals across low stock, excess stock, near-expiry batches, and rising shopper demand.",
+        )
     with btn_col:
         st.button(
             "Open All Alerts →",
@@ -269,10 +288,9 @@ def _render_overview(
         )
 
     # --- Today's Priority (PENDING recommendations only) ---
-    st.markdown("### Today's Priority")
-    st.caption(
-        "Top pending recommendations awaiting manager review today. "
-        "Approving an item records manager authorization only — store staff must still carry out physical stock transfers, shelf price discounts, and supplier orders."
+    render_section_header(
+        "Today's Priority",
+        "Top pending recommendations awaiting manager review today. Approving records manager authorization only — store staff must still carry out physical transfers, shelf discounts, and supplier orders.",
     )
 
     if not pending_recs.empty:
@@ -280,35 +298,39 @@ def _render_overview(
             ["expected_recovery_value", "expected_waste_reduction_units"],
             ascending=False,
         ).head(4)
-        for _, row in top_priorities.iterrows():
+        pri_cols = st.columns(2, gap="small")
+        for idx, (_, row) in enumerate(top_priorities.iterrows()):
             params = _parse_params_json(row.get("parameters_json"))
             icon, cat_label = friendly_action_category(row["action_type"], row["agent_role"])
             problem_txt, action_txt, _ = friendly_recommendation_details(row, params)
             benefit = float(row["expected_recovery_value"])
             is_urgent = benefit >= 250 or str(row["agent_role"]) in {"markdown", "transfer", "freshness"}
-            render_priority_card(
-                title_text=f"{icon} {row['product_name']} — {row['store_name']}",
-                problem_text=problem_txt,
-                action_text=f"{cat_label}: {action_txt}",
-                is_urgent=is_urgent,
-                benefit_inr=benefit,
-            )
+            with pri_cols[idx % 2]:
+                render_priority_card(
+                    title_text=f"{icon} {row['product_name']} — {row['store_name']}",
+                    problem_text=problem_txt,
+                    action_text=f"{cat_label}: {action_txt}",
+                    is_urgent=is_urgent,
+                    benefit_inr=benefit,
+                )
     elif not recs_df.empty:
         render_empty_state(
             "No pending priority recommendations right now",
             "All generated recommendations in this view have been reviewed. Ensure store staff complete any authorized shelf actions.",
         )
     elif not expiring_df.empty:
-        for _, row in expiring_df.head(4).iterrows():
+        pri_cols = st.columns(2, gap="small")
+        for idx, (_, row) in enumerate(expiring_df.head(4).iterrows()):
             dte = int(row["days_to_expiry"])
             day_label = "Expires Tomorrow" if dte <= 1 else f"{dte} days left"
-            render_priority_card(
-                title_text=f"🥬 {row['product_name']} — {row['store_name']}",
-                problem_text=f"{float(row['quantity_on_hand']):.0f} units on shelf ({day_label}).",
-                action_text=_plain_expiry_action(dte),
-                is_urgent=(dte <= 1),
-                benefit_inr=float(row["at_risk_cost_value"]),
-            )
+            with pri_cols[idx % 2]:
+                render_priority_card(
+                    title_text=f"🥬 {row['product_name']} — {row['store_name']}",
+                    problem_text=f"{float(row['quantity_on_hand']):.0f} units on shelf ({day_label}).",
+                    action_text=_plain_expiry_action(dte),
+                    is_urgent=(dte <= 1),
+                    benefit_inr=float(row["at_risk_cost_value"]),
+                )
     else:
         render_empty_state(
             "All shelves look healthy today",
@@ -316,6 +338,10 @@ def _render_overview(
         )
 
     # --- Role-Aware Shelf Health Chart & Advanced Details ---
+    render_section_header(
+        "Store Shelf Health",
+        "Breakdown of healthy, watch-soon, and urgent products based on 7-day spoilage and stockout simulations.",
+    )
     if user.is_admin and authorized_store_id is None:
         st.plotly_chart(build_simple_store_health_chart(snapshot["store_inventory_df"], risk_df))
         with st.expander("Advanced Details (All 6 Stores & Product Inventory Summary)", expanded=False):
@@ -401,19 +427,36 @@ def _render_alerts_and_notifications(
         )
         return
 
-    max_shown = (
-        st.slider(
-            "Alerts shown on page",
-            min_value=6,
-            max_value=max(6, len(filtered)),
-            value=min(15, len(filtered)),
-            key="alerts_page_limit",
+    total_filtered = len(filtered)
+    if total_filtered > 15:
+        if "alerts_page_limit" in st.session_state:
+            st.session_state["alerts_page_limit"] = max(
+                6, min(int(st.session_state["alerts_page_limit"]), total_filtered)
+            )
+        max_shown = int(
+            st.slider(
+                "Alerts shown on page",
+                min_value=6,
+                max_value=total_filtered,
+                value=min(15, total_filtered),
+                key="alerts_page_limit",
+            )
         )
-        if len(filtered) > 15
-        else len(filtered)
+    else:
+        max_shown = total_filtered
+
+    shown_alerts = filtered[:max_shown]
+    urgent_in_view = sum(1 for a in filtered if a.severity == SEVERITY_CRITICAL)
+    st.markdown(
+        f'<div class="zw-filter-summary-bar">'
+        f"<span>Showing <strong>{len(shown_alerts)}</strong> of <strong>{total_filtered}</strong> matching alerts "
+        f"({len(alerts)} total in scope)</span>"
+        f"<span><strong>{urgent_in_view}</strong> urgent today</span>"
+        f"</div>",
+        unsafe_allow_html=True,
     )
 
-    for alert in filtered[:max_shown]:
+    for alert in shown_alerts:
         render_alert_card(
             icon=alert.icon,
             headline=alert.headline,
@@ -422,6 +465,8 @@ def _render_alerts_and_notifications(
             message=alert.message,
             recommended_action=alert.recommended_action,
             metric_badge=alert.metric_badge,
+            store_name=alert.store_name,
+            product_category=alert.product_category,
         )
 
     with st.expander("View Alerts as Summary Table", expanded=False):
@@ -812,37 +857,27 @@ def _render_ai_recommendations(
     user: UserSession,
     authorized_store_id: str | None,
 ) -> None:
-    """Actionable store-owner cards with Approve/Reject controls strictly on PENDING items."""
-    head_col1, head_col2 = st.columns([3, 1])
+    """Executive 5-Agent decision-support interface with human authorization & RBAC controls."""
+    head_col1, head_col2 = st.columns([3.2, 1.0], vertical_alignment="center")
     with head_col1:
-        st.subheader("Smart Store Recommendations")
+        st.subheader("AI Agent Recommendations & Human Authorization")
         st.caption(
-            "Review advisory recommendations to reduce spoilage and stockouts. "
-            "Approval records manager authorization only — physical stock transfers, shelf discounts, and supplier orders still require store staff action."
+            "Coordinate five specialized Gemini agents across demand, freshness, transfers, markdowns, and replenishment. "
+            "All figures below are projected model estimates — approval records manager authorization only."
         )
     with head_col2:
         if user.is_admin and st.button(
-            "Refresh Recommendations",
+            "↻ Refresh Recommendations",
             key="recs_refresh_btn",
             type="primary",
+            use_container_width=True,
         ):
-            with st.spinner("Checking stock, freshness, and upcoming demand across Mysuru stores..."):
+            with st.spinner("Running 5-agent Gemini & deterministic validation cycle across Mysuru stores..."):
                 orchestrator = ZeroWasteOrchestrator.from_settings(settings=settings, db_path=db.db_path)
                 orchestrator.run_advisory_cycle(store_id=None, persist_db=True, persist_csv=True)
             st.rerun()
 
-    st.markdown(
-        """
-        <div class="zw-card" style="padding:12px 16px;margin-bottom:14px;border-left:4px solid #5C9CE6;">
-            <div style="font-size:0.88rem;color:#B8C1CC;line-height:1.45;">
-                <strong style="color:#FFFFFF;">ℹ️ Human Authorization Notice:</strong>
-                Clicking <strong>Approve</strong> records manager authorization in the audit log only.
-                Store staff must still physically transfer stock between stores, apply shelf price discounts at the POS/display, and place or adjust supplier purchase orders.
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    render_governance_workflow_banner()
 
     all_recs_df = load_latest_agent_recommendations(db, store_id=authorized_store_id)
     if all_recs_df.empty:
@@ -855,16 +890,22 @@ def _render_ai_recommendations(
     all_recs_df["approval_status"] = (
         all_recs_df["approval_status"].fillna("PENDING").astype(str).str.strip().str.upper()
     )
+    all_recs_df["agent_role_norm"] = (
+        all_recs_df["agent_role"].fillna("demand").astype(str).str.strip().str.lower()
+    )
+
     pending_mask = all_recs_df["approval_status"] == "PENDING"
     approved_mask = all_recs_df["approval_status"] == "APPROVED"
+    rejected_mask = all_recs_df["approval_status"] == "REJECTED"
     pending_cnt = int(pending_mask.sum())
     approved_cnt = int(approved_mask.sum())
+    rejected_cnt = int(rejected_mask.sum())
     pending_inr = float(all_recs_df.loc[pending_mask, "expected_recovery_value"].sum())
     approved_inr = float(all_recs_df.loc[approved_mask, "expected_recovery_value"].sum())
     pending_waste_u = float(all_recs_df.loc[pending_mask, "expected_waste_reduction_units"].sum())
     approved_waste_u = float(all_recs_df.loc[approved_mask, "expected_waste_reduction_units"].sum())
 
-    k1, k2, k3, k4 = st.columns(4)
+    k1, k2, k3, k4 = st.columns(4, gap="small")
     k1.metric(
         "Pending Review",
         f"{pending_cnt}",
@@ -874,30 +915,47 @@ def _render_ai_recommendations(
     k2.metric(
         "Authorized (Approved)",
         f"{approved_cnt}",
-        delta=f"~{approved_waste_u:,.0f} units authorized",
+        delta=f"~{approved_waste_u:,.0f} units • {rejected_cnt} rejected",
         delta_color="off",
     )
     k3.metric(
         "Projected Benefit (Pending)",
         format_inr(pending_inr),
-        delta="Awaiting manager review",
+        delta="Estimated • Awaiting manager review",
         delta_color="off",
     )
     k4.metric(
         "Projected Benefit (Approved)",
         format_inr(approved_inr),
-        delta="Authorized • Staff action required",
-        delta_color="off",
+        delta="Authorized • Staff execution required",
+        delta_color="normal",
     )
 
-    f1, f2 = st.columns(2)
+    # --- 5-Agent Intelligence Overview Strip ---
+    total_by_role = all_recs_df.groupby("agent_role_norm")["recommendation_id"].count().to_dict()
+    pending_by_role = (
+        all_recs_df[pending_mask].groupby("agent_role_norm")["recommendation_id"].count().to_dict()
+        if pending_cnt > 0
+        else {}
+    )
+    render_section_header(
+        "Specialized AI Agent Roster",
+        "Each recommendation is proposed by one of five specialized agents and verified by deterministic inventory, expiry, and margin guardrails.",
+    )
+    render_agent_roster_strip(total_by_role=total_by_role, pending_by_role=pending_by_role)
+
+    # --- Filter, Store Scope, Priority & Search Toolbar ---
+    render_section_header(
+        "Review & Authorize Recommendations",
+        "Filter by specialized AI agent, store, review status, priority, or product search.",
+    )
     action_filter_map = {
         "All Action Types": None,
-        "🏷️ Clearance Price Discounts": "markdown",
-        "🚚 Move Stock Between Stores": "transfer",
-        "📦 Restock & Order Adjustments": "replenishment",
-        "🥬 Shelf Priority & Food Rescue": "freshness",
-        "📈 Customer Demand Alerts": "demand",
+        "📈 Demand Agent — Demand & Censoring": "demand",
+        "🥬 Freshness Agent — Shelf-Life & FEFO": "freshness",
+        "🚚 Transfer Agent — Store Redistribution": "transfer",
+        "🏷️ Markdown Agent — Clearance Discounts": "markdown",
+        "📦 Replenishment Agent — Restock Orders": "replenishment",
     }
     status_filter_map = {
         "All Statuses": None,
@@ -905,6 +963,13 @@ def _render_ai_recommendations(
         "Approved": "APPROVED",
         "Rejected": "REJECTED",
     }
+    priority_filter_map = {
+        "All Priorities": None,
+        "🔴 Urgent Priority": "URGENT",
+        "🟠 High Priority": "HIGH",
+        "🔵 Advisory": "STANDARD",
+    }
+
     if (
         "recs_action_type_filter" not in st.session_state
         or st.session_state["recs_action_type_filter"] not in action_filter_map
@@ -919,25 +984,112 @@ def _render_ai_recommendations(
             "Waiting for Review (Pending)" if pending_cnt > 0 else "All Statuses"
         )
 
-    with f1:
-        chosen_type_label = st.selectbox(
-            "Action Type",
-            options=list(action_filter_map.keys()),
-            key="recs_action_type_filter",
-        )
-    with f2:
-        chosen_status_label = st.selectbox(
-            "Review Status",
-            options=list(status_filter_map.keys()),
-            key="recs_status_filter",
-        )
+    if (
+        "recs_priority_filter" not in st.session_state
+        or st.session_state["recs_priority_filter"] not in priority_filter_map
+    ):
+        st.session_state["recs_priority_filter"] = "All Priorities"
+
+    store_filter_id: str | None = authorized_store_id
+    if user.is_admin and authorized_store_id is None:
+        stores_lookup_df = load_stores_df(db, store_id=None)
+        rec_store_map: dict[str, str | None] = {"All 6 Mysuru Stores": None}
+        for _, s_row in stores_lookup_df.iterrows():
+            rec_store_map[str(s_row["store_name"])] = str(s_row["store_id"])
+        if (
+            "recs_store_filter" not in st.session_state
+            or st.session_state["recs_store_filter"] not in rec_store_map
+        ):
+            st.session_state["recs_store_filter"] = "All 6 Mysuru Stores"
+
+        f1, f2, f3, f4 = st.columns([1.35, 1.15, 1.0, 1.1], gap="small")
+        with f1:
+            chosen_type_label = st.selectbox(
+                "AI Agent",
+                options=list(action_filter_map.keys()),
+                key="recs_action_type_filter",
+            )
+        with f2:
+            chosen_status_label = st.selectbox(
+                "Review Status",
+                options=list(status_filter_map.keys()),
+                key="recs_status_filter",
+            )
+        with f3:
+            chosen_priority_label = st.selectbox(
+                "Priority",
+                options=list(priority_filter_map.keys()),
+                key="recs_priority_filter",
+            )
+        with f4:
+            chosen_rec_store_lbl = st.selectbox(
+                "Store",
+                options=list(rec_store_map.keys()),
+                key="recs_store_filter",
+            )
+            store_filter_id = rec_store_map[chosen_rec_store_lbl]
+    else:
+        f1, f2, f3 = st.columns([1.45, 1.25, 1.1], gap="small")
+        with f1:
+            chosen_type_label = st.selectbox(
+                "AI Agent",
+                options=list(action_filter_map.keys()),
+                key="recs_action_type_filter",
+            )
+        with f2:
+            chosen_status_label = st.selectbox(
+                "Review Status",
+                options=list(status_filter_map.keys()),
+                key="recs_status_filter",
+            )
+        with f3:
+            chosen_priority_label = st.selectbox(
+                "Priority",
+                options=list(priority_filter_map.keys()),
+                key="recs_priority_filter",
+            )
+
+    search_query = st.text_input(
+        "Search Recommendations",
+        key="recs_search_query",
+        placeholder="Search by product, store, category, batch ID, or recommendation ID...",
+        label_visibility="collapsed",
+    ).strip()
 
     filtered_df = load_latest_agent_recommendations(
         db,
-        store_id=authorized_store_id,
+        store_id=store_filter_id,
         agent_role=action_filter_map[chosen_type_label],
         approval_status=status_filter_map[chosen_status_label],
     )
+
+    if not filtered_df.empty:
+        filtered_df = filtered_df.copy()
+        filtered_df["approval_status"] = (
+            filtered_df["approval_status"].fillna("PENDING").astype(str).str.strip().str.upper()
+        )
+        filtered_df["_parsed_params"] = filtered_df["parameters_json"].apply(_parse_params_json)
+        filtered_df["_priority"] = [
+            classify_recommendation_priority(r, r["_parsed_params"])
+            for _, r in filtered_df.iterrows()
+        ]
+
+        target_prio = priority_filter_map[chosen_priority_label]
+        if target_prio is not None:
+            filtered_df = filtered_df[filtered_df["_priority"] == target_prio]
+
+        if search_query:
+            q_low = search_query.lower()
+            search_mask = (
+                filtered_df["product_name"].astype(str).str.lower().str.contains(q_low, na=False)
+                | filtered_df["store_name"].astype(str).str.lower().str.contains(q_low, na=False)
+                | filtered_df["category"].astype(str).str.lower().str.contains(q_low, na=False)
+                | filtered_df["batch_id"].astype(str).str.lower().str.contains(q_low, na=False)
+                | filtered_df["recommendation_id"].astype(str).str.lower().str.contains(q_low, na=False)
+                | filtered_df["summary"].astype(str).str.lower().str.contains(q_low, na=False)
+                | filtered_df["agent_role"].astype(str).str.lower().str.contains(q_low, na=False)
+            )
+            filtered_df = filtered_df[search_mask]
 
     reviewer_identity = f"{user.display_name} ({user.username})"
     sql_store_lock = user.assigned_store_id if not user.is_admin else None
@@ -945,18 +1097,22 @@ def _render_ai_recommendations(
     if filtered_df.empty:
         render_empty_state(
             "All caught up for this filter!",
-            "No recommendations match the selected filter right now.",
+            "No recommendations match the selected agent, status, priority, or search criteria.",
         )
     else:
-        filtered_df["approval_status"] = (
-            filtered_df["approval_status"].fillna("PENDING").astype(str).str.strip().str.upper()
-        )
         total_filtered = len(filtered_df)
+        filt_pending_inr = float(
+            filtered_df.loc[filtered_df["approval_status"] == "PENDING", "expected_recovery_value"].sum()
+        )
+        filt_approved_inr = float(
+            filtered_df.loc[filtered_df["approval_status"] == "APPROVED", "expected_recovery_value"].sum()
+        )
+
         if total_filtered > 10:
             prev_limit = int(st.session_state.get("recs_max_cards_slider", min(10, total_filtered)))
             st.session_state["recs_max_cards_slider"] = max(5, min(prev_limit, total_filtered))
             max_cards = st.slider(
-                "Cards shown on page",
+                "Recommendations shown on page",
                 min_value=5,
                 max_value=total_filtered,
                 key="recs_max_cards_slider",
@@ -964,27 +1120,51 @@ def _render_ai_recommendations(
         else:
             max_cards = total_filtered
 
+        shown_cnt = min(max_cards, total_filtered)
+        st.markdown(
+            f'<div class="zw-filter-summary-bar">'
+            f"<span>Showing <strong>{shown_cnt}</strong> of <strong>{total_filtered}</strong> matching recommendations</span>"
+            f"<span>Projected Pending: <strong>{format_inr(filt_pending_inr)}</strong> &nbsp;•&nbsp; "
+            f"Projected Authorized: <strong>{format_inr(filt_approved_inr)}</strong></span>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+
         for _, row in filtered_df.head(max_cards).iterrows():
             rec_id = str(row["recommendation_id"]).strip()
             status = str(row["approval_status"] or "PENDING").strip().upper()
-            params = _parse_params_json(row.get("parameters_json"))
-            icon, cat_label = friendly_action_category(row["action_type"], row["agent_role"])
+            params = row["_parsed_params"] if "_parsed_params" in row else _parse_params_json(row.get("parameters_json"))
+            prio_lvl = str(row["_priority"]) if "_priority" in row else classify_recommendation_priority(row, params)
+            _, cat_label = friendly_action_category(row["action_type"], row["agent_role"])
             problem_txt, action_txt, qty_txt = friendly_recommendation_details(row, params)
-            benefit = float(row["expected_recovery_value"])
+            benefit = float(row["expected_recovery_value"] or 0.0)
+            card_title = build_recommendation_title(row, params)
+            impact_cells = build_recommendation_impact_metrics(row, params)
+            agent_spec = get_agent_identity(str(row["agent_role"]))
 
             with st.container():
                 render_recommendation_card(
-                    header_title=f"{icon} {row['product_name']} • {row['store_name']}",
+                    header_title=card_title,
                     category_label=cat_label,
                     status=status,
                     problem_text=problem_txt,
                     action_text=action_txt,
                     qty_text=qty_txt,
                     benefit_inr=benefit,
+                    agent_role=str(row["agent_role"]),
+                    product_name=str(row["product_name"]),
+                    product_category=str(row.get("category", "")),
+                    store_name=str(row["store_name"]),
+                    batch_id=str(row.get("batch_id", "")),
+                    recommendation_id=rec_id,
+                    priority_level=prio_lvl,
+                    generation_source=str(row.get("generation_source", "")),
+                    confidence=float(row.get("confidence", 0.0) or 0.0),
+                    impact_metrics=impact_cells,
                 )
 
                 if status == "PENDING":
-                    act_col1, act_col2, act_col3 = st.columns([1.1, 1.1, 3.8])
+                    act_col1, act_col2, act_col3 = st.columns([1.15, 1.05, 3.8], gap="small")
                     with act_col1:
                         st.button(
                             "✓ Approve",
@@ -1003,41 +1183,39 @@ def _render_ai_recommendations(
                             args=(db, rec_id, "REJECTED", reviewer_identity, sql_store_lock),
                         )
                     with act_col3:
-                        with st.expander("💡 AI explanation", expanded=False):
+                        with st.expander(f"💡 {agent_spec['name']} Rationale & Validation Details", expanded=False):
                             st.write(row["rationale"])
+                            st.caption(
+                                f"Agent: {agent_spec['name']} • ID: {rec_id} • "
+                                "Approving authorizes store staff to execute this action physically."
+                            )
                 else:
-                    status_col, exp_col = st.columns([2.2, 3.8])
+                    status_col, exp_col = st.columns([2.35, 3.65], gap="small")
+                    reviewer_str = str(row.get("approved_by") or "").strip() or "Store Reviewer"
+                    reviewed_ts = _format_timestamp_short(row.get("reviewed_at"))
+                    if reviewed_ts == "—":
+                        reviewed_ts = ""
                     with status_col:
-                        reviewer_str = str(row.get("approved_by") or "").strip() or "Store Reviewer"
-                        if status == "APPROVED":
-                            decision_badge = (
-                                '<span class="zw-badge zw-badge-green">✓ Decision Recorded: Approved</span>'
-                            )
-                            exec_note = (
-                                '<div style="font-size:0.79rem;color:#B8C1CC;margin-top:3px;">'
-                                "Authorization recorded — store staff action required to execute."
-                                "</div>"
-                            )
-                        else:
-                            decision_badge = (
-                                '<span class="zw-badge zw-badge-red">✕ Decision Recorded: Rejected</span>'
-                            )
-                            exec_note = ""
-                        by_note = (
-                            f'<div style="font-size:0.82rem;color:#B8C1CC;margin-top:5px;">'
-                            f"Reviewed by: <strong>{html.escape(reviewer_str)}</strong></div>"
+                        render_decision_recorded_bar(
+                            status=status,
+                            reviewer_str=reviewer_str,
+                            reviewed_at_str=reviewed_ts,
                         )
-                        st.markdown(f"{decision_badge}{by_note}{exec_note}", unsafe_allow_html=True)
                     with exp_col:
-                        with st.expander("💡 AI explanation", expanded=False):
+                        with st.expander(f"💡 {agent_spec['name']} Rationale & Audit Details", expanded=False):
                             st.write(row["rationale"])
-                            st.caption(f"Reviewed by: {html.escape(reviewer_str)} ({status})")
+                            st.caption(
+                                f"Reviewed by: {html.escape(reviewer_str)} ({status})"
+                                + (f" on {html.escape(reviewed_ts)}" if reviewed_ts else "")
+                            )
+
+                st.markdown('<div class="zw-rec-divider"></div>', unsafe_allow_html=True)
 
     with st.expander("Advanced Details (Recommendation Summary & Audit Log)", expanded=False):
         run_summary = load_agent_run_summary(db, store_id=authorized_store_id)
         a1, a2, a3, a4 = st.columns(4)
         a1.metric("Total Records", int(len(all_recs_df)))
-        a2.metric("Rejected", int((all_recs_df["approval_status"] == "REJECTED").sum()))
+        a2.metric("Rejected", rejected_cnt)
         a3.metric(
             "Projected Waste Reduction",
             f"{(pending_waste_u + approved_waste_u):,.1f} units",
@@ -1059,22 +1237,36 @@ def _render_ai_recommendations(
                 key="recs_approval_status_chart",
             )
 
-        st.dataframe(
-            all_recs_df[
-                [
-                    "recommendation_id",
-                    "approval_status",
-                    "store_name",
-                    "product_name",
-                    "action_type",
-                    "expected_waste_reduction_units",
-                    "expected_recovery_value",
-                    "summary",
-                    "approved_by",
-                ]
-            ],
-            hide_index=True,
-        )
+        audit_tbl = all_recs_df[
+            [
+                "recommendation_id",
+                "approval_status",
+                "agent_role",
+                "store_name",
+                "product_name",
+                "batch_id",
+                "action_type",
+                "expected_waste_reduction_units",
+                "expected_recovery_value",
+                "approved_by",
+                "reviewed_at",
+            ]
+        ].copy()
+        audit_tbl["agent_role"] = audit_tbl["agent_role"].apply(lambda r: get_agent_identity(str(r))["name"])
+        audit_tbl.columns = [
+            "Recommendation ID",
+            "Review Status",
+            "AI Agent",
+            "Store",
+            "Product",
+            "Batch",
+            "Action Code",
+            "Projected Waste Reduction (u)",
+            "Projected Benefit (₹)",
+            "Reviewed By",
+            "Reviewed At",
+        ]
+        st.dataframe(audit_tbl, hide_index=True)
 
 
 # ---------------------------------------------------------------------------

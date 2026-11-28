@@ -1,4 +1,4 @@
-"""Page configuration and role-aware store-owner sidebar navigation."""
+"""Page configuration and role-aware store-owner sidebar navigation with Light/Dark theme switcher."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import streamlit as st
 
 from config.settings import Settings
 from dashboard.auth import SELECTED_STORE_STATE_KEY, UserSession, logout_user
-from dashboard.styles import BG_CARD, BORDER_CARD, COLOR_GREEN, TEXT_PRIMARY, TEXT_SECONDARY
+from dashboard.styles import get_active_theme, render_theme_switcher
 
 NAVIGATION_PAGES: tuple[str, ...] = (
     "Overview",
@@ -52,14 +52,26 @@ def render_sidebar(
     alert_counts: dict[str, int] | None = None,
     pending_users_count: int = 0,
 ) -> tuple[str, str | None, int] | str:
-    """Render clean, role-aware store-owner navigation, user badge, and store controls."""
+    """Render clean, theme-adaptive store-owner navigation, appearance toggle, user badge, and store controls."""
     available_pages = (
         ADMIN_NAVIGATION_PAGES if (user is not None and user.is_admin) else NAVIGATION_PAGES
     )
 
     with st.sidebar:
-        st.markdown("### 🥬 Zero-Waste Grocery")
-        st.caption("Smart Store Assistant • Mysuru")
+        st.markdown(
+            """
+            <div class="zw-sidebar-brand">
+                <div class="zw-sidebar-brand-icon">🥬</div>
+                <div>
+                    <div class="zw-sidebar-brand-title">Zero-Waste Grocery</div>
+                    <div class="zw-sidebar-brand-sub">Mysuru Retail Intelligence</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        render_theme_switcher(location="sidebar")
 
         if user is not None:
             role_tag = "Administrator" if user.is_admin else "Store Manager"
@@ -70,20 +82,9 @@ def render_sidebar(
             )
             st.markdown(
                 f"""
-                <div style="
-                    background-color:{BG_CARD};
-                    border:1px solid {BORDER_CARD};
-                    border-left:3px solid {COLOR_GREEN};
-                    border-radius:10px;
-                    padding:10px 12px;
-                    margin-bottom:8px;
-                ">
-                    <div style="font-size:0.88rem;font-weight:700;color:{TEXT_PRIMARY};">
-                        {html.escape(user.display_name)}
-                    </div>
-                    <div style="font-size:0.78rem;color:{TEXT_SECONDARY};margin-top:2px;">
-                        {html.escape(role_tag)} • {html.escape(scope_tag)}
-                    </div>
+                <div class="zw-sidebar-profile">
+                    <div class="zw-sidebar-profile-name">{html.escape(user.display_name)}</div>
+                    <div class="zw-sidebar-profile-role">{html.escape(role_tag)} • {html.escape(scope_tag)}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -164,9 +165,16 @@ def render_sidebar(
 
         st.divider()
         assistant_state = "Active" if settings.gemini.is_configured else "Standard Mode"
+        theme_badge = "Dark" if get_active_theme() == "dark" else "Light"
         st.markdown(
-            f"Forecast Horizon: **{int(active_horizon_days)} days**  \n"
-            f"Smart Assistant: **{assistant_state}**"
+            f"""
+            <div class="zw-sidebar-meta">
+                <div>📅 Forecast Horizon: <strong>{int(active_horizon_days)} days</strong></div>
+                <div>🤖 Smart Assistant: <strong>{html.escape(assistant_state)}</strong></div>
+                <div>🎨 Theme: <strong>{theme_badge} Mode</strong></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
 
     if store_options is not None:

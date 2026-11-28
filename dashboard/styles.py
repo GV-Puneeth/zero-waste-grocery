@@ -1,23 +1,245 @@
-"""Unified dark SaaS design system, Indian Rupee formatting, and reusable UI components."""
+"""Production SaaS design system with full Light Mode (default) and Dark Mode support."""
 
 from __future__ import annotations
 
 import html
+from dataclasses import dataclass
 from typing import Any
 
 import streamlit as st
 
-# Official Dark Dashboard Palette
-BG_MAIN = "#151719"
-BG_SIDEBAR = "#1D2024"
-BG_CARD = "#252A30"
-BORDER_CARD = "#3A4149"
-TEXT_PRIMARY = "#FFFFFF"
-TEXT_SECONDARY = "#B8C1CC"
-COLOR_GREEN = "#36B37E"
-COLOR_WARNING = "#F4B942"
-COLOR_CRITICAL = "#E05252"
-COLOR_INFO = "#5C9CE6"
+THEME_STATE_KEY = "ui_theme_mode"
+DEFAULT_THEME_MODE = "light"
+VALID_THEME_MODES = ("light", "dark")
+
+
+@dataclass(frozen=True)
+class ThemePalette:
+    """Complete semantic color, border, shadow, and chart token set for a UI theme."""
+
+    mode: str  # 'light' | 'dark'
+    bg_main: str
+    bg_sidebar: str
+    bg_card: str
+    bg_subtle: str
+    bg_elevated: str
+    border_card: str
+    border_strong: str
+    text_primary: str
+    text_secondary: str
+    text_muted: str
+    primary_green: str
+    accent_green_text: str
+    accent_green_soft: str
+    button_primary_bg: str
+    button_primary_hover: str
+    button_primary_text: str
+    color_warning: str
+    color_critical: str
+    color_info: str
+    badge_red_bg: str
+    badge_red_fg: str
+    badge_red_border: str
+    badge_amber_bg: str
+    badge_amber_fg: str
+    badge_amber_border: str
+    badge_green_bg: str
+    badge_green_fg: str
+    badge_green_border: str
+    badge_blue_bg: str
+    badge_blue_fg: str
+    badge_blue_border: str
+    badge_teal_bg: str
+    badge_teal_fg: str
+    badge_teal_border: str
+    badge_purple_bg: str
+    badge_purple_fg: str
+    badge_purple_border: str
+    badge_slate_bg: str
+    badge_slate_fg: str
+    badge_slate_border: str
+    shadow_card: str
+    shadow_hover: str
+    plotly_template: str
+    chart_grid_x: str
+    chart_grid_y: str
+    chart_tooltip_bg: str
+    chart_tooltip_border: str
+    chart_tooltip_fg: str
+    cone_fill: str
+    category_palette: tuple[str, ...]
+
+
+LIGHT_PALETTE = ThemePalette(
+    mode="light",
+    bg_main="#F6F8FA",
+    bg_sidebar="#FFFFFF",
+    bg_card="#FFFFFF",
+    bg_subtle="#F1F5F9",
+    bg_elevated="#F8FAFC",
+    border_card="#E2E8F0",
+    border_strong="#CBD5E1",
+    text_primary="#111827",
+    text_secondary="#4B5563",
+    text_muted="#6B7280",
+    primary_green="#16A34A",
+    accent_green_text="#15803D",
+    accent_green_soft="rgba(22, 163, 74, 0.10)",
+    button_primary_bg="#16A34A",
+    button_primary_hover="#15803D",
+    button_primary_text="#FFFFFF",
+    color_warning="#D97706",
+    color_critical="#DC2626",
+    color_info="#2563EB",
+    badge_red_bg="rgba(220, 38, 38, 0.09)",
+    badge_red_fg="#B91C1C",
+    badge_red_border="rgba(220, 38, 38, 0.28)",
+    badge_amber_bg="rgba(217, 119, 6, 0.11)",
+    badge_amber_fg="#B45309",
+    badge_amber_border="rgba(217, 119, 6, 0.30)",
+    badge_green_bg="rgba(22, 163, 74, 0.10)",
+    badge_green_fg="#15803D",
+    badge_green_border="rgba(22, 163, 74, 0.28)",
+    badge_blue_bg="rgba(37, 99, 235, 0.09)",
+    badge_blue_fg="#1D4ED8",
+    badge_blue_border="rgba(37, 99, 235, 0.25)",
+    badge_teal_bg="rgba(2, 132, 199, 0.10)",
+    badge_teal_fg="#0369A1",
+    badge_teal_border="rgba(2, 132, 199, 0.28)",
+    badge_purple_bg="rgba(124, 58, 237, 0.10)",
+    badge_purple_fg="#6D28D9",
+    badge_purple_border="rgba(124, 58, 237, 0.28)",
+    badge_slate_bg="#F1F5F9",
+    badge_slate_fg="#374151",
+    badge_slate_border="#CBD5E1",
+    shadow_card="0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04)",
+    shadow_hover="0 6px 16px rgba(15, 23, 42, 0.08)",
+    plotly_template="plotly_white",
+    chart_grid_x="rgba(203, 213, 225, 0.45)",
+    chart_grid_y="rgba(203, 213, 225, 0.72)",
+    chart_tooltip_bg="#111827",
+    chart_tooltip_border="#374151",
+    chart_tooltip_fg="#F9FAFB",
+    cone_fill="rgba(22, 163, 74, 0.16)",
+    category_palette=("#16A34A", "#2563EB", "#D97706", "#7C3AED", "#0284C7"),
+)
+
+DARK_PALETTE = ThemePalette(
+    mode="dark",
+    bg_main="#151719",
+    bg_sidebar="#1D2024",
+    bg_card="#252A30",
+    bg_subtle="#1D2024",
+    bg_elevated="#2C323A",
+    border_card="#3A4149",
+    border_strong="#4B5563",
+    text_primary="#FFFFFF",
+    text_secondary="#B8C1CC",
+    text_muted="#94A3B8",
+    primary_green="#36B37E",
+    accent_green_text="#57D9A3",
+    accent_green_soft="rgba(54, 179, 126, 0.16)",
+    button_primary_bg="#36B37E",
+    button_primary_hover="#2EA371",
+    button_primary_text="#081C12",
+    color_warning="#F4B942",
+    color_critical="#E05252",
+    color_info="#5C9CE6",
+    badge_red_bg="rgba(224, 82, 82, 0.18)",
+    badge_red_fg="#FF8A8A",
+    badge_red_border="rgba(224, 82, 82, 0.50)",
+    badge_amber_bg="rgba(244, 185, 66, 0.18)",
+    badge_amber_fg="#FFD166",
+    badge_amber_border="rgba(244, 185, 66, 0.50)",
+    badge_green_bg="rgba(54, 179, 126, 0.18)",
+    badge_green_fg="#57D9A3",
+    badge_green_border="rgba(54, 179, 126, 0.50)",
+    badge_blue_bg="rgba(92, 156, 230, 0.18)",
+    badge_blue_fg="#93C5FD",
+    badge_blue_border="rgba(92, 156, 230, 0.45)",
+    badge_teal_bg="rgba(56, 189, 248, 0.16)",
+    badge_teal_fg="#7DD3FC",
+    badge_teal_border="rgba(56, 189, 248, 0.45)",
+    badge_purple_bg="rgba(167, 139, 250, 0.18)",
+    badge_purple_fg="#C4B5FD",
+    badge_purple_border="rgba(167, 139, 250, 0.45)",
+    badge_slate_bg="#1D2024",
+    badge_slate_fg="#B8C1CC",
+    badge_slate_border="#3A4149",
+    shadow_card="0 2px 8px rgba(0, 0, 0, 0.28)",
+    shadow_hover="0 6px 18px rgba(0, 0, 0, 0.38)",
+    plotly_template="plotly_dark",
+    chart_grid_x="rgba(58, 65, 73, 0.45)",
+    chart_grid_y="rgba(58, 65, 73, 0.68)",
+    chart_tooltip_bg="#1D2024",
+    chart_tooltip_border="#3A4149",
+    chart_tooltip_fg="#FFFFFF",
+    cone_fill="rgba(54, 179, 126, 0.22)",
+    category_palette=("#36B37E", "#5C9CE6", "#F4B942", "#A78BFA", "#38BDF8"),
+)
+
+# Backward-compatible dark-palette constants preserved for external imports
+BG_MAIN = DARK_PALETTE.bg_main
+BG_SIDEBAR = DARK_PALETTE.bg_sidebar
+BG_CARD = DARK_PALETTE.bg_card
+BORDER_CARD = DARK_PALETTE.border_card
+TEXT_PRIMARY = DARK_PALETTE.text_primary
+TEXT_SECONDARY = DARK_PALETTE.text_secondary
+COLOR_GREEN = DARK_PALETTE.primary_green
+COLOR_WARNING = DARK_PALETTE.color_warning
+COLOR_CRITICAL = DARK_PALETTE.color_critical
+COLOR_INFO = DARK_PALETTE.color_info
+
+
+def get_active_theme() -> str:
+    """Return the current session theme (`'light'` by default, or `'dark'`), persisting in session_state."""
+    try:
+        raw = str(st.session_state.get(THEME_STATE_KEY, DEFAULT_THEME_MODE) or "").strip().lower()
+        mode = raw if raw in VALID_THEME_MODES else DEFAULT_THEME_MODE
+        if st.session_state.get(THEME_STATE_KEY) != mode:
+            st.session_state[THEME_STATE_KEY] = mode
+        return mode
+    except Exception:
+        return DEFAULT_THEME_MODE
+
+
+def set_active_theme(mode: str) -> str:
+    """Persist `'light'` or `'dark'` in Streamlit session_state without altering auth or data state."""
+    cleaned = str(mode or "").strip().lower()
+    resolved = cleaned if cleaned in VALID_THEME_MODES else DEFAULT_THEME_MODE
+    st.session_state[THEME_STATE_KEY] = resolved
+    return resolved
+
+
+def get_theme_palette(theme_mode: str | None = None) -> ThemePalette:
+    """Resolve the active `ThemePalette` (`LIGHT_PALETTE` by default, or `DARK_PALETTE`)."""
+    resolved = (
+        str(theme_mode).strip().lower()
+        if theme_mode is not None
+        else get_active_theme()
+    )
+    return DARK_PALETTE if resolved == "dark" else LIGHT_PALETTE
+
+
+def render_theme_switcher(location: str = "sidebar") -> str:
+    """Render a persistent Light/Dark mode toggle that updates session theme without resetting user state."""
+    current_mode = get_active_theme()
+    is_dark = current_mode == "dark"
+    widget_key = f"theme_toggle_{location}"
+    st.session_state[widget_key] = is_dark
+
+    def _on_toggle_change() -> None:
+        toggled_dark = bool(st.session_state.get(widget_key, False))
+        set_active_theme("dark" if toggled_dark else "light")
+
+    label = "🌙 Dark Mode" if is_dark else "☀️ Light Mode"
+    st.toggle(
+        label,
+        key=widget_key,
+        on_change=_on_toggle_change,
+        help="Switch between Light Mode and Dark Mode. Your preference is saved across all pages.",
+    )
+    return get_active_theme()
 
 
 def format_inr(amount: float | int, decimals: int = 0) -> str:
@@ -49,308 +271,1150 @@ def format_inr(amount: float | int, decimals: int = 0) -> str:
     return f"{sign}₹{grouped}{frac_part}"
 
 
-def inject_saas_styles() -> None:
-    """Inject cohesive dark-theme CSS across metrics, cards, sidebar, inputs, charts, and tables."""
+def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
+    """Inject cohesive Light/Dark SaaS CSS variables and component styles across all 7 pages."""
+    p = get_theme_palette(theme_mode)
+    color_scheme = "dark" if p.mode == "dark" else "light"
+    table_header_bg = "#F8FAFC" if p.mode == "light" else "#1D2024"
+    table_row_hover = "rgba(22, 163, 74, 0.05)" if p.mode == "light" else "rgba(54, 179, 126, 0.08)"
+    scrollbar_thumb = "#CBD5E1" if p.mode == "light" else "#3A4149"
+
     st.markdown(
         f"""
         <style>
-        /* Page & Header Surfaces */
-        .stApp {{
-            background-color: {BG_MAIN} !important;
-            color: {TEXT_PRIMARY} !important;
+        /* ===================================================================
+           Zero-Waste Grocery Design Tokens ({p.mode.upper()} MODE)
+           =================================================================== */
+        :root,
+        .stApp,
+        [data-testid="stAppViewContainer"],
+        [data-testid="stSidebar"] {{
+            color-scheme: {color_scheme} !important;
+            --zw-bg-main: {p.bg_main};
+            --zw-bg-sidebar: {p.bg_sidebar};
+            --zw-bg-card: {p.bg_card};
+            --zw-bg-subtle: {p.bg_subtle};
+            --zw-bg-elevated: {p.bg_elevated};
+            --zw-border: {p.border_card};
+            --zw-border-strong: {p.border_strong};
+            --zw-text-primary: {p.text_primary};
+            --zw-text-secondary: {p.text_secondary};
+            --zw-text-muted: {p.text_muted};
+            --zw-green: {p.primary_green};
+            --zw-green-text: {p.accent_green_text};
+            --zw-green-soft: {p.accent_green_soft};
+            --zw-btn-primary-bg: {p.button_primary_bg};
+            --zw-btn-primary-hover: {p.button_primary_hover};
+            --zw-btn-primary-fg: {p.button_primary_text};
+            --zw-warning: {p.color_warning};
+            --zw-critical: {p.color_critical};
+            --zw-info: {p.color_info};
+            --zw-radius-card: 12px;
+            --zw-shadow-card: {p.shadow_card};
+            --zw-shadow-hover: {p.shadow_hover};
+
+            /* Override Streamlit runtime CSS variables for native widgets & popovers */
+            --primary-color: {p.primary_green};
+            --background-color: {p.bg_main};
+            --secondary-background-color: {p.bg_subtle};
+            --text-color: {p.text_primary};
+        }}
+
+        /* Page & Header Surfaces — Transparent compact header prevents top widget clipping */
+        html, body, .stApp, [data-testid="stAppViewContainer"] {{
+            background-color: var(--zw-bg-main) !important;
+            color: var(--zw-text-primary) !important;
+            overflow-x: hidden !important;
         }}
         header[data-testid="stHeader"] {{
-            background-color: {BG_MAIN} !important;
+            height: 2.25rem !important;
+            min-height: 2.25rem !important;
+            background-color: transparent !important;
+            border-bottom: none !important;
+            pointer-events: none;
+        }}
+        header[data-testid="stHeader"] * {{
+            pointer-events: auto;
         }}
         .block-container {{
-            padding-top: 1.5rem;
-            padding-bottom: 3rem;
-            max-width: 1260px;
+            padding-top: 2.35rem !important;
+            padding-bottom: 2.25rem !important;
+            padding-left: clamp(1rem, 2.5vw, 2.25rem);
+            padding-right: clamp(1rem, 2.5vw, 2.25rem);
+            max-width: 1280px;
         }}
 
         /* Typography Hierarchy */
-        h1, h2, h3, h4, .stSubheader {{
-            color: {TEXT_PRIMARY} !important;
-            letter-spacing: -0.01em;
+        h1, h2, h3, h4, h5, h6, .stSubheader {{
+            color: var(--zw-text-primary) !important;
+            letter-spacing: -0.015em;
+            font-weight: 700 !important;
+        }}
+        p, li, label, [data-testid="stMarkdownContainer"] {{
+            color: var(--zw-text-primary);
         }}
         .stCaption, [data-testid="stCaptionContainer"] p {{
-            color: {TEXT_SECONDARY} !important;
+            color: var(--zw-text-secondary) !important;
             font-size: 0.9rem !important;
+            line-height: 1.45 !important;
+        }}
+        hr {{
+            border-color: var(--zw-border) !important;
+            opacity: 1 !important;
         }}
 
-        /* Sidebar Navigation & Filter Controls */
+        /* Sidebar Navigation & Optimized Width (More Canvas Space on Laptops) */
         section[data-testid="stSidebar"] {{
-            background-color: {BG_SIDEBAR} !important;
-            border-right: 1px solid {BORDER_CARD} !important;
+            background-color: var(--zw-bg-sidebar) !important;
+            border-right: 1px solid var(--zw-border) !important;
+        }}
+        @media (min-width: 992px) {{
+            section[data-testid="stSidebar"][aria-expanded="true"] {{
+                width: clamp(244px, 18.2vw, 268px) !important;
+                min-width: clamp(244px, 18.2vw, 268px) !important;
+                max-width: 268px !important;
+            }}
+        }}
+        section[data-testid="stSidebar"] > div {{
+            background-color: var(--zw-bg-sidebar) !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
+            padding-top: 1rem !important;
+            padding-left: 0.95rem !important;
+            padding-right: 0.95rem !important;
+            padding-bottom: 1.25rem !important;
         }}
         section[data-testid="stSidebar"] p,
         section[data-testid="stSidebar"] span,
-        section[data-testid="stSidebar"] label {{
-            color: {TEXT_PRIMARY} !important;
+        section[data-testid="stSidebar"] label,
+        section[data-testid="stSidebar"] div[data-testid="stMarkdownContainer"] {{
+            color: var(--zw-text-primary) !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {{
+            color: var(--zw-text-secondary) !important;
         }}
         section[data-testid="stSidebar"] div[role="radiogroup"] {{
-            gap: 6px !important;
+            gap: 4px !important;
         }}
         section[data-testid="stSidebar"] div[role="radiogroup"] > label {{
             background-color: transparent !important;
             border: 1px solid transparent !important;
             border-radius: 10px !important;
-            padding: 9px 12px !important;
+            padding: 8px 11px !important;
             margin: 0 !important;
-            transition: background-color 0.12s ease, border-color 0.12s ease;
+            transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
         }}
         section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {{
-            background-color: {BG_CARD} !important;
-            border-color: {BORDER_CARD} !important;
+            background-color: var(--zw-bg-subtle) !important;
+            border-color: var(--zw-border) !important;
         }}
         section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {{
-            background-color: {BG_CARD} !important;
-            border: 1px solid {COLOR_GREEN} !important;
-            border-left: 4px solid {COLOR_GREEN} !important;
+            background-color: var(--zw-green-soft) !important;
+            border: 1px solid var(--zw-green) !important;
+            border-left: 3.5px solid var(--zw-green) !important;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+            font-weight: 700 !important;
+        }}
+        section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p {{
+            color: var(--zw-green-text) !important;
             font-weight: 700 !important;
         }}
 
-        /* Metric Cards — Dark Surface, Bright White Values, Zero Truncation, Uniform Height */
+        /* KPI Metric Cards — Balanced Retail SaaS Alignment, Pill Deltas & Subtle Accent */
         div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {{
             display: flex;
             flex-direction: column;
+            min-width: 0;
         }}
         div[data-testid="stMetric"] {{
-            background-color: {BG_CARD} !important;
-            border: 1px solid {BORDER_CARD} !important;
-            border-radius: 12px !important;
-            padding: 16px 18px !important;
-            min-height: 118px;
+            background-color: var(--zw-bg-card) !important;
+            border: 1px solid var(--zw-border) !important;
+            border-radius: var(--zw-radius-card) !important;
+            padding: 16px 18px 14px 18px !important;
+            min-height: 126px;
             height: 100%;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
+            gap: 6px;
             box-sizing: border-box;
+            box-shadow: var(--zw-shadow-card) !important;
+            transition: box-shadow 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+        }}
+        div[data-testid="stMetric"]:hover {{
+            box-shadow: var(--zw-shadow-hover) !important;
+            border-color: var(--zw-border-strong) !important;
+        }}
+        /* Subtle sustainability highlight on the primary savings KPI card (4th column) */
+        div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(4) div[data-testid="stMetric"] {{
+            border-top: 3px solid var(--zw-green) !important;
         }}
         div[data-testid="stMetricLabel"],
         div[data-testid="stMetricLabel"] > div,
         div[data-testid="stMetricLabel"] p {{
-            color: {TEXT_SECONDARY} !important;
-            font-size: 0.86rem !important;
+            color: var(--zw-text-secondary) !important;
+            font-size: 0.82rem !important;
             font-weight: 600 !important;
+            letter-spacing: 0.01em !important;
             line-height: 1.35 !important;
             white-space: normal !important;
             overflow: visible !important;
             text-overflow: clip !important;
             word-break: break-word !important;
+            margin: 0 !important;
         }}
         div[data-testid="stMetricValue"],
         div[data-testid="stMetricValue"] > div {{
-            color: {TEXT_PRIMARY} !important;
-            font-size: clamp(1.3rem, 1.85vw, 1.75rem) !important;
-            font-weight: 700 !important;
-            line-height: 1.25 !important;
+            color: var(--zw-text-primary) !important;
+            font-size: clamp(1.32rem, 1.85vw, 1.72rem) !important;
+            font-weight: 800 !important;
+            font-variant-numeric: tabular-nums !important;
+            letter-spacing: -0.02em !important;
+            line-height: 1.2 !important;
             white-space: normal !important;
             overflow: visible !important;
             text-overflow: clip !important;
             word-break: break-word !important;
         }}
-        div[data-testid="stMetricDelta"],
+        div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(4) div[data-testid="stMetricValue"],
+        div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(4) div[data-testid="stMetricValue"] > div {{
+            color: var(--zw-green-text) !important;
+        }}
+        div[data-testid="stMetricDelta"] {{
+            margin-top: 2px !important;
+        }}
         div[data-testid="stMetricDelta"] > div {{
-            font-size: 0.82rem !important;
-            font-weight: 500 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 4px !important;
+            width: fit-content !important;
+            max-width: 100% !important;
+            padding: 3px 9px !important;
+            border-radius: 999px !important;
+            background-color: var(--zw-bg-elevated) !important;
+            border: 1px solid var(--zw-border) !important;
+            font-size: 0.76rem !important;
+            font-weight: 600 !important;
+            font-variant-numeric: tabular-nums !important;
+            line-height: 1.3 !important;
             white-space: normal !important;
             overflow: visible !important;
             text-overflow: clip !important;
         }}
+        div[data-testid="stMetricDelta"] svg {{
+            width: 0.75rem !important;
+            height: 0.75rem !important;
+            flex-shrink: 0 !important;
+        }}
 
-        /* Dropdowns, Text Inputs, Expanders, Tabs, and Buttons */
+        /* Inputs, Dropdowns, Popover Menus, Tabs, Toggle Switches & Sliders */
         div[data-baseweb="select"] > div,
-        div[data-baseweb="input"] > div {{
-            background-color: {BG_CARD} !important;
-            border-color: {BORDER_CARD} !important;
-            color: {TEXT_PRIMARY} !important;
+        div[data-baseweb="input"] > div,
+        div[data-baseweb="base-input"] {{
+            background-color: var(--zw-bg-card) !important;
+            border-color: var(--zw-border-strong) !important;
+            color: var(--zw-text-primary) !important;
             border-radius: 10px !important;
+            transition: border-color 0.14s ease, box-shadow 0.14s ease !important;
         }}
-        button[kind="primary"] {{
-            background-color: {COLOR_GREEN} !important;
-            border: 1px solid {COLOR_GREEN} !important;
-            color: #081C12 !important;
-            font-weight: 700 !important;
+        div[data-baseweb="select"] > div:focus-within,
+        div[data-baseweb="input"] > div:focus-within,
+        div[data-baseweb="base-input"]:focus-within {{
+            border-color: var(--zw-green) !important;
+            box-shadow: 0 0 0 2px var(--zw-green-soft) !important;
+        }}
+        div[data-testid="stCheckbox"] {{
+            overflow: visible !important;
+            padding-top: 2px !important;
+            padding-bottom: 2px !important;
+        }}
+        div[data-testid="stCheckbox"] label[data-baseweb="checkbox"] {{
+            align-items: center !important;
+            gap: 8px !important;
+            overflow: visible !important;
+        }}
+        div[data-testid="stCheckbox"] label[data-baseweb="checkbox"]:has(input:checked) > div:first-child {{
+            background-color: var(--zw-green) !important;
+            border-color: var(--zw-green) !important;
+        }}
+        div[data-baseweb="select"] span,
+        div[data-baseweb="select"] div,
+        div[data-baseweb="input"] input {{
+            color: var(--zw-text-primary) !important;
+        }}
+        div[data-baseweb="input"] input::placeholder {{
+            color: var(--zw-text-muted) !important;
+            opacity: 1 !important;
+        }}
+        div[data-baseweb="popover"] > div,
+        ul[data-baseweb="menu"],
+        div[role="listbox"] {{
+            background-color: var(--zw-bg-card) !important;
+            border: 1px solid var(--zw-border-strong) !important;
             border-radius: 10px !important;
+            box-shadow: var(--zw-shadow-hover) !important;
         }}
-        button[kind="primary"] p {{
-            color: #081C12 !important;
-            font-weight: 700 !important;
+        ul[data-baseweb="menu"] li,
+        div[role="option"] {{
+            color: var(--zw-text-primary) !important;
+            background-color: var(--zw-bg-card) !important;
         }}
-        button[kind="secondary"] {{
-            background-color: {BG_CARD} !important;
-            border: 1px solid {BORDER_CARD} !important;
-            color: {TEXT_PRIMARY} !important;
-            font-weight: 600 !important;
-            border-radius: 10px !important;
-        }}
-        button[kind="secondary"]:hover {{
-            border-color: {TEXT_SECONDARY} !important;
-        }}
-        details[data-testid="stExpander"] {{
-            background-color: {BG_SIDEBAR} !important;
-            border: 1px solid {BORDER_CARD} !important;
-            border-radius: 12px !important;
-        }}
-        details[data-testid="stExpander"] summary p {{
-            color: {TEXT_PRIMARY} !important;
-            font-weight: 600 !important;
+        ul[data-baseweb="menu"] li:hover,
+        div[role="option"]:hover,
+        div[role="option"][aria-selected="true"] {{
+            background-color: var(--zw-bg-subtle) !important;
         }}
 
-        /* Charts & Tables Containers */
-        div[data-testid="stPlotlyChart"] {{
-            background-color: {BG_CARD} !important;
-            border: 1px solid {BORDER_CARD} !important;
-            border-radius: 12px !important;
-            padding: 8px 10px !important;
-            margin-bottom: 0.75rem !important;
+        /* Tabs — Visually Distinct Segmented Pill Bar with Green Active Accent */
+        div[data-baseweb="tab-list"] {{
+            background-color: var(--zw-bg-elevated) !important;
+            border: 1px solid var(--zw-border) !important;
+            border-radius: 11px !important;
+            padding: 4px !important;
+            gap: 6px !important;
+            margin-bottom: 0.35rem !important;
         }}
-        div[data-testid="stDataFrame"] {{
-            border: 1px solid {BORDER_CARD} !important;
+        button[data-baseweb="tab"] {{
+            flex: 1 1 auto;
+            justify-content: center !important;
+            color: var(--zw-text-secondary) !important;
+            font-weight: 600 !important;
+            font-size: 0.92rem !important;
+            background-color: transparent !important;
+            border-radius: 8px !important;
+            padding: 7px 14px !important;
+            transition: background-color 0.14s ease, color 0.14s ease !important;
+        }}
+        button[data-baseweb="tab"]:hover {{
+            color: var(--zw-text-primary) !important;
+            background-color: var(--zw-bg-subtle) !important;
+        }}
+        button[data-baseweb="tab"][aria-selected="true"] {{
+            color: var(--zw-green-text) !important;
+            background-color: var(--zw-bg-card) !important;
+            font-weight: 700 !important;
+            box-shadow: var(--zw-shadow-card) !important;
+        }}
+        div[data-baseweb="tab-highlight"] {{
+            background-color: var(--zw-green) !important;
+            height: 2px !important;
+        }}
+
+        /* Primary & Secondary Action Buttons — Uniform Height & Alignment */
+        button[kind="primary"],
+        button[data-testid="stBaseButton-primary"] {{
+            min-height: 2.55rem !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            background-color: var(--zw-btn-primary-bg) !important;
+            border: 1px solid var(--zw-btn-primary-bg) !important;
+            color: var(--zw-btn-primary-fg) !important;
+            font-weight: 700 !important;
+            border-radius: 10px !important;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08) !important;
+            transition: background-color 0.14s ease, transform 0.08s ease !important;
+        }}
+        button[kind="primary"]:hover,
+        button[data-testid="stBaseButton-primary"]:hover {{
+            background-color: var(--zw-btn-primary-hover) !important;
+            border-color: var(--zw-btn-primary-hover) !important;
+        }}
+        button[kind="primary"] p,
+        button[kind="primary"] span,
+        button[data-testid="stBaseButton-primary"] p,
+        button[data-testid="stBaseButton-primary"] span {{
+            color: var(--zw-btn-primary-fg) !important;
+            font-weight: 700 !important;
+        }}
+        button[kind="secondary"],
+        button[data-testid="stBaseButton-secondary"] {{
+            min-height: 2.55rem !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            background-color: var(--zw-bg-card) !important;
+            border: 1px solid var(--zw-border-strong) !important;
+            color: var(--zw-text-primary) !important;
+            font-weight: 600 !important;
+            border-radius: 10px !important;
+            transition: background-color 0.14s ease, border-color 0.14s ease !important;
+        }}
+        button[kind="secondary"]:hover,
+        button[data-testid="stBaseButton-secondary"]:hover {{
+            background-color: var(--zw-bg-subtle) !important;
+            border-color: var(--zw-green) !important;
+        }}
+        button[kind="secondary"] p,
+        button[kind="secondary"] span,
+        button[data-testid="stBaseButton-secondary"] p,
+        button[data-testid="stBaseButton-secondary"] span {{
+            color: var(--zw-text-primary) !important;
+        }}
+
+        /* Expanders & Native Alerts */
+        details[data-testid="stExpander"] {{
+            background-color: var(--zw-bg-card) !important;
+            border: 1px solid var(--zw-border) !important;
             border-radius: 12px !important;
+            box-shadow: var(--zw-shadow-card) !important;
+        }}
+        details[data-testid="stExpander"] summary {{
+            background-color: var(--zw-bg-elevated) !important;
+            border-radius: 12px !important;
+        }}
+        details[data-testid="stExpander"] summary p,
+        details[data-testid="stExpander"] summary span {{
+            color: var(--zw-text-primary) !important;
+            font-weight: 600 !important;
+        }}
+        div[data-testid="stAlert"] {{
+            border-radius: 12px !important;
+            border: 1px solid var(--zw-border) !important;
+        }}
+
+        /* Plotly Chart & Glide DataFrame Containers (Theme-Synchronized Canvas) */
+        div[data-testid="stPlotlyChart"] {{
+            background-color: var(--zw-bg-card) !important;
+            border: 1px solid var(--zw-border) !important;
+            border-radius: var(--zw-radius-card) !important;
+            padding: 8px 10px !important;
+            margin-top: 0.35rem !important;
+            margin-bottom: 0.75rem !important;
+            box-shadow: var(--zw-shadow-card) !important;
             overflow: hidden !important;
         }}
+        div[data-testid="stDataFrame"] {{
+            --gdg-bg-cell: {p.bg_card};
+            --gdg-bg-cell-medium: {p.bg_elevated};
+            --gdg-bg-header: {table_header_bg};
+            --gdg-bg-header-has-focus: {p.bg_subtle};
+            --gdg-bg-header-hovered: {p.bg_subtle};
+            --gdg-bg-bubble: {p.bg_subtle};
+            --gdg-bg-bubble-selected: {p.primary_green};
+            --gdg-bg-search-result: {p.accent_green_soft};
+            --gdg-text-dark: {p.text_primary};
+            --gdg-text-medium: {p.text_secondary};
+            --gdg-text-light: {p.text_muted};
+            --gdg-text-bubble: {p.text_primary};
+            --gdg-text-header: {p.text_primary};
+            --gdg-text-header-selected: {p.button_primary_text};
+            --gdg-border-color: {p.border_card};
+            --gdg-horizontal-border-color: {p.border_card};
+            --gdg-accent-color: {p.primary_green};
+            --gdg-accent-light: {p.accent_green_soft};
+            background-color: var(--zw-bg-card) !important;
+            border: 1px solid var(--zw-border) !important;
+            border-radius: 12px !important;
+            box-shadow: var(--zw-shadow-card) !important;
+            overflow: hidden !important;
+        }}
+        table {{
+            background-color: var(--zw-bg-card) !important;
+            color: var(--zw-text-primary) !important;
+            border-color: var(--zw-border) !important;
+        }}
+        thead tr th {{
+            background-color: {table_header_bg} !important;
+            color: var(--zw-text-primary) !important;
+        }}
+        tbody tr:hover {{
+            background-color: {table_row_hover} !important;
+        }}
 
-        /* Reusable Commercial SaaS Cards */
-        .zw-welcome-banner {{
-            background-color: {BG_CARD};
-            border: 1px solid {BORDER_CARD};
-            border-left: 4px solid {COLOR_GREEN};
+        /* Custom Scrollbar Polish */
+        ::-webkit-scrollbar {{
+            width: 8px;
+            height: 8px;
+        }}
+        ::-webkit-scrollbar-thumb {{
+            background: {scrollbar_thumb};
+            border-radius: 999px;
+        }}
+
+        /* ===================================================================
+           Reusable SaaS Card & Badge Components (Theme-Adaptive)
+           =================================================================== */
+        .zw-auth-topbar-pill {{
+            display: flex;
+            align-items: center;
+            padding: 2px 0;
+        }}
+        div[data-testid="column"]:has(#zw-login-toggle-anchor) div[data-testid="stCheckbox"] {{
+            display: flex !important;
+            justify-content: flex-end !important;
+        }}
+        .zw-auth-hero {{
+            background-color: var(--zw-bg-card);
+            border: 1px solid var(--zw-border);
+            border-top: 4px solid var(--zw-green);
             border-radius: 14px;
-            padding: 18px 22px;
-            margin-bottom: 1.25rem;
+            padding: 15px 20px 14px 20px;
+            margin-top: 0.15rem;
+            margin-bottom: 0.45rem;
+            box-shadow: var(--zw-shadow-card);
+        }}
+        .zw-auth-hero-title {{
+            font-size: 1.32rem;
+            font-weight: 800;
+            color: var(--zw-text-primary);
+            margin-bottom: 4px;
+            letter-spacing: -0.02em;
+            line-height: 1.25;
+        }}
+        .zw-auth-hero-sub {{
+            font-size: 0.88rem;
+            color: var(--zw-text-secondary);
+            line-height: 1.44;
+        }}
+        .zw-auth-demo-box {{
+            background-color: var(--zw-bg-elevated);
+            border: 1px solid var(--zw-border);
+            border-radius: 11px;
+            padding: 10px 15px 9px 15px;
+            margin-bottom: 0.3rem;
+        }}
+        .zw-auth-btn-hint {{
+            font-size: 0.78rem;
+            color: var(--zw-text-muted);
+            text-align: center;
+            margin-top: -4px;
+            margin-bottom: 2px;
+            line-height: 1.3;
+        }}
+        .zw-auth-divider {{
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 6px 0 8px 0;
+            color: var(--zw-text-muted);
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }}
+        .zw-auth-divider::before,
+        .zw-auth-divider::after {{
+            content: "";
+            flex: 1;
+            border-bottom: 1px solid var(--zw-border);
+        }}
+        .zw-sidebar-brand {{
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            margin-bottom: 10px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--zw-border);
+        }}
+        .zw-sidebar-brand-icon {{
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            background: var(--zw-green-soft);
+            border: 1px solid var(--zw-green);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            flex-shrink: 0;
+        }}
+        .zw-sidebar-brand-title {{
+            font-size: 0.98rem;
+            font-weight: 800;
+            color: var(--zw-text-primary);
+            line-height: 1.2;
+            letter-spacing: -0.015em;
+        }}
+        .zw-sidebar-brand-sub {{
+            font-size: 0.75rem;
+            color: var(--zw-text-muted);
+            margin-top: 1px;
+        }}
+        .zw-sidebar-profile {{
+            background-color: var(--zw-bg-elevated);
+            border: 1px solid var(--zw-border);
+            border-left: 3px solid var(--zw-green);
+            border-radius: 10px;
+            padding: 9px 12px;
+            margin-top: 4px;
+            margin-bottom: 8px;
+            box-shadow: var(--zw-shadow-card);
+        }}
+        .zw-sidebar-profile-name {{
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: var(--zw-text-primary);
+            line-height: 1.3;
+        }}
+        .zw-sidebar-profile-role {{
+            font-size: 0.76rem;
+            color: var(--zw-text-secondary);
+            margin-top: 2px;
+        }}
+        .zw-sidebar-meta {{
+            background-color: var(--zw-bg-elevated);
+            border: 1px solid var(--zw-border);
+            border-radius: 10px;
+            padding: 9px 11px;
+            font-size: 0.8rem;
+            color: var(--zw-text-secondary);
+            line-height: 1.55;
+        }}
+        .zw-welcome-banner {{
+            background-color: var(--zw-bg-card);
+            border: 1px solid var(--zw-border);
+            border-left: 4px solid var(--zw-green);
+            border-radius: var(--zw-radius-card);
+            padding: 16px 22px;
+            margin-bottom: 0.95rem;
+            box-shadow: var(--zw-shadow-card);
+        }}
+        .zw-welcome-grid {{
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px 24px;
+        }}
+        .zw-welcome-eyebrow {{
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            color: var(--zw-green-text);
+            margin: 0 0 3px 0;
         }}
         .zw-welcome-title {{
-            font-size: 1.3rem;
-            font-weight: 700;
-            color: {TEXT_PRIMARY};
+            font-size: 1.28rem;
+            font-weight: 800;
+            color: var(--zw-text-primary);
             margin: 0 0 4px 0;
+            letter-spacing: -0.02em;
+            line-height: 1.25;
         }}
         .zw-welcome-sub {{
-            font-size: 0.93rem;
-            color: {TEXT_SECONDARY};
+            font-size: 0.89rem;
+            color: var(--zw-text-secondary);
             margin: 0;
+            line-height: 1.45;
+        }}
+        .zw-welcome-badges {{
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }}
+        .zw-section-header {{
+            margin-top: 1.15rem;
+            margin-bottom: 0.55rem;
+        }}
+        .zw-section-title {{
+            font-size: 1.1rem;
+            font-weight: 750;
+            color: var(--zw-text-primary);
+            letter-spacing: -0.015em;
+            margin: 0 0 2px 0;
+            line-height: 1.3;
+        }}
+        .zw-section-sub {{
+            font-size: 0.86rem;
+            color: var(--zw-text-secondary);
+            margin: 0;
+            line-height: 1.42;
+        }}
+        .zw-scope-note {{
+            background-color: var(--zw-bg-elevated);
+            border: 1px solid var(--zw-border);
+            border-radius: 10px;
+            padding: 9px 13px;
+            font-size: 0.84rem;
+            color: var(--zw-text-secondary);
+            line-height: 1.4;
+        }}
+        .zw-alert-strip {{
+            background-color: var(--zw-bg-card);
+            border: 1px solid var(--zw-border);
+            border-radius: var(--zw-radius-card);
+            padding: 12px 18px;
+            margin-bottom: 10px;
+            box-shadow: var(--zw-shadow-card);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px 16px;
+        }}
+        .zw-alert-strip-left {{
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }}
+        .zw-alert-strip-title {{
+            font-size: 0.94rem;
+            font-weight: 700;
+            color: var(--zw-text-primary);
+            font-variant-numeric: tabular-nums;
+        }}
+        .zw-alert-strip-pills {{
+            display: flex;
+            gap: 7px;
+            align-items: center;
+            flex-wrap: wrap;
         }}
         .zw-card {{
-            background-color: {BG_CARD};
-            border: 1px solid {BORDER_CARD};
-            border-radius: 12px;
-            padding: 16px 20px;
-            margin-bottom: 12px;
-            overflow-wrap: break-word;
-            word-wrap: break-word;
+            background-color: var(--zw-bg-card);
+            border: 1px solid var(--zw-border);
+            border-radius: var(--zw-radius-card);
+            padding: 15px 18px;
+            margin-bottom: 10px;
+            box-shadow: var(--zw-shadow-card);
+            max-width: 100%;
+            box-sizing: border-box;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            transition: box-shadow 0.15s ease, border-color 0.15s ease;
+        }}
+        .zw-card:hover {{
+            box-shadow: var(--zw-shadow-hover);
+            border-color: var(--zw-border-strong);
         }}
         .zw-card-urgent {{
-            border-left: 4px solid {COLOR_CRITICAL};
+            border-left: 3.5px solid var(--zw-critical);
         }}
         .zw-card-warning {{
-            border-left: 4px solid {COLOR_WARNING};
+            border-left: 3.5px solid var(--zw-warning);
         }}
         .zw-card-healthy {{
-            border-left: 4px solid {COLOR_GREEN};
+            border-left: 3.5px solid var(--zw-green);
+        }}
+        .zw-card-info {{
+            border-left: 3.5px solid var(--zw-info);
+            background-color: var(--zw-bg-elevated);
         }}
         .zw-card-header {{
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
-            gap: 8px;
+            gap: 8px 12px;
         }}
         .zw-card-title {{
-            font-size: 1.04rem;
+            font-size: 0.99rem;
             font-weight: 700;
-            color: {TEXT_PRIMARY};
+            color: var(--zw-text-primary);
+            line-height: 1.35;
         }}
         .zw-card-body {{
-            font-size: 0.92rem;
-            color: {TEXT_SECONDARY};
+            font-size: 0.9rem;
+            color: var(--zw-text-secondary);
             margin-top: 6px;
-            line-height: 1.45;
+            line-height: 1.48;
+        }}
+        .zw-card-body strong {{
+            color: var(--zw-text-primary);
         }}
         .zw-card-action {{
-            font-size: 0.95rem;
+            font-size: 0.89rem;
             font-weight: 600;
-            color: {TEXT_PRIMARY};
-            margin-top: 6px;
-            line-height: 1.45;
+            color: var(--zw-text-primary);
+            background-color: var(--zw-bg-elevated);
+            border: 1px solid var(--zw-border);
+            border-radius: 8px;
+            padding: 7px 11px;
+            margin-top: 9px;
+            line-height: 1.44;
         }}
         .zw-card-meta {{
             display: flex;
-            gap: 22px;
+            gap: 20px;
             flex-wrap: wrap;
             margin-top: 10px;
-            font-size: 0.89rem;
-            color: {TEXT_SECONDARY};
+            padding-top: 8px;
+            border-top: 1px solid var(--zw-border);
+            font-size: 0.88rem;
+            color: var(--zw-text-secondary);
         }}
         .zw-card-meta strong {{
-            color: {TEXT_PRIMARY};
+            color: var(--zw-text-primary);
         }}
         .zw-benefit-highlight {{
-            color: {COLOR_GREEN};
+            color: var(--zw-green-text);
             font-weight: 700;
+            font-variant-numeric: tabular-nums;
         }}
         .zw-stat-value {{
-            font-size: 1.4rem;
+            font-size: 1.42rem;
             font-weight: 800;
-            color: {TEXT_PRIMARY};
+            color: var(--zw-text-primary);
+            font-variant-numeric: tabular-nums;
             margin: 6px 0;
         }}
+        .zw-review-meta {{
+            font-size: 0.83rem;
+            color: var(--zw-text-secondary);
+            margin-top: 5px;
+        }}
+        .zw-review-meta strong {{
+            color: var(--zw-text-primary);
+        }}
+        .zw-review-subnote {{
+            font-size: 0.79rem;
+            color: var(--zw-text-muted);
+            margin-top: 3px;
+        }}
 
-        /* High-Contrast Status Badges */
+        /* High-Contrast Semantic Status Badges */
         .zw-badge {{
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
             padding: 3px 10px;
             border-radius: 999px;
             font-size: 0.76rem;
             font-weight: 700;
             letter-spacing: 0.01em;
             white-space: nowrap;
+            font-variant-numeric: tabular-nums;
         }}
         .zw-badge-red {{
-            background: rgba(224, 82, 82, 0.18);
-            color: #FF8A8A;
-            border: 1px solid rgba(224, 82, 82, 0.50);
+            background: {p.badge_red_bg};
+            color: {p.badge_red_fg};
+            border: 1px solid {p.badge_red_border};
         }}
         .zw-badge-amber {{
-            background: rgba(244, 185, 66, 0.18);
-            color: #FFD166;
-            border: 1px solid rgba(244, 185, 66, 0.50);
+            background: {p.badge_amber_bg};
+            color: {p.badge_amber_fg};
+            border: 1px solid {p.badge_amber_border};
         }}
         .zw-badge-green {{
-            background: rgba(54, 179, 126, 0.18);
-            color: #57D9A3;
-            border: 1px solid rgba(54, 179, 126, 0.50);
+            background: {p.badge_green_bg};
+            color: {p.badge_green_fg};
+            border: 1px solid {p.badge_green_border};
+        }}
+        .zw-badge-blue {{
+            background: {p.badge_blue_bg};
+            color: {p.badge_blue_fg};
+            border: 1px solid {p.badge_blue_border};
+        }}
+        .zw-badge-teal {{
+            background: {p.badge_teal_bg};
+            color: {p.badge_teal_fg};
+            border: 1px solid {p.badge_teal_border};
+        }}
+        .zw-badge-purple {{
+            background: {p.badge_purple_bg};
+            color: {p.badge_purple_fg};
+            border: 1px solid {p.badge_purple_border};
         }}
         .zw-badge-slate {{
-            background: {BG_SIDEBAR};
-            color: {TEXT_SECONDARY};
-            border: 1px solid {BORDER_CARD};
+            background: {p.badge_slate_bg};
+            color: {p.badge_slate_fg};
+            border: 1px solid {p.badge_slate_border};
+        }}
+
+        /* AI Recommendations: 5-Agent Roster, Governance Bar, Impact Grid & Decision Bar */
+        .zw-governance-bar {{
+            background-color: var(--zw-bg-card);
+            border: 1px solid var(--zw-border);
+            border-left: 4px solid var(--zw-green);
+            border-radius: var(--zw-radius-card);
+            padding: 13px 18px;
+            margin-top: 0.25rem;
+            margin-bottom: 0.95rem;
+            box-shadow: var(--zw-shadow-card);
+        }}
+        .zw-governance-steps {{
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 8px;
+        }}
+        .zw-governance-step {{
+            background-color: var(--zw-bg-elevated);
+            border: 1px solid var(--zw-border);
+            border-radius: 10px;
+            padding: 9px 12px;
+            font-size: 0.82rem;
+            color: var(--zw-text-secondary);
+            line-height: 1.42;
+        }}
+        .zw-governance-step strong {{
+            display: block;
+            color: var(--zw-text-primary);
+            font-size: 0.84rem;
+            margin-bottom: 2px;
+        }}
+        .zw-agent-roster-grid {{
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 0.55rem;
+            margin-bottom: 1rem;
+        }}
+        .zw-agent-tile {{
+            background-color: var(--zw-bg-card);
+            border: 1px solid var(--zw-border);
+            border-radius: 11px;
+            padding: 11px 12px;
+            box-shadow: var(--zw-shadow-card);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 6px;
+        }}
+        .zw-agent-tile-desc {{
+            font-size: 0.78rem;
+            color: var(--zw-text-secondary);
+            line-height: 1.35;
+        }}
+        .zw-agent-tile-counts {{
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.76rem;
+            color: var(--zw-text-muted);
+            font-variant-numeric: tabular-nums;
+            padding-top: 5px;
+            border-top: 1px solid var(--zw-border);
+        }}
+        .zw-agent-tile-counts strong {{
+            color: var(--zw-text-primary);
+        }}
+        .zw-filter-summary-bar {{
+            background-color: var(--zw-bg-elevated);
+            border: 1px solid var(--zw-border);
+            border-radius: 10px;
+            padding: 8px 14px;
+            margin-top: 0.15rem;
+            margin-bottom: 0.85rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px 16px;
+            font-size: 0.83rem;
+            color: var(--zw-text-secondary);
+            font-variant-numeric: tabular-nums;
+        }}
+        .zw-filter-summary-bar strong {{
+            color: var(--zw-text-primary);
+        }}
+        .zw-rec-card {{
+            margin-bottom: 6px !important;
+        }}
+        .zw-rec-top-meta {{
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px 10px;
+            margin-bottom: 8px;
+        }}
+        .zw-rec-context-chips {{
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            margin-top: 4px;
+            font-size: 0.82rem;
+            color: var(--zw-text-secondary);
+        }}
+        .zw-rec-context-chips strong {{
+            color: var(--zw-text-primary);
+        }}
+        .zw-rec-impact-grid {{
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 8px;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid var(--zw-border);
+        }}
+        .zw-rec-impact-cell {{
+            background-color: var(--zw-bg-elevated);
+            border: 1px solid var(--zw-border);
+            border-radius: 8px;
+            padding: 7px 10px;
+        }}
+        .zw-rec-impact-label {{
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--zw-text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            line-height: 1.25;
+        }}
+        .zw-rec-impact-val {{
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: var(--zw-text-primary);
+            font-variant-numeric: tabular-nums;
+            margin-top: 2px;
+            line-height: 1.3;
+        }}
+        .zw-rec-impact-val-green {{
+            color: var(--zw-green-text);
+        }}
+        .zw-decision-audit-bar {{
+            background-color: var(--zw-bg-elevated);
+            border: 1px solid var(--zw-border);
+            border-radius: 10px;
+            padding: 9px 13px;
+            margin-bottom: 10px;
+        }}
+        .zw-rec-divider {{
+            margin: 4px 0 14px 0;
+            border-bottom: 1px solid var(--zw-border);
+        }}
+        .zw-tier-grid {{
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 0.45rem;
+            margin-bottom: 0.95rem;
+        }}
+        .zw-tier-card {{
+            background-color: var(--zw-bg-card);
+            border: 1px solid var(--zw-border);
+            border-radius: 11px;
+            padding: 11px 14px;
+            box-shadow: var(--zw-shadow-card);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }}
+        .zw-tier-count {{
+            font-size: 1.28rem;
+            font-weight: 800;
+            color: var(--zw-text-primary);
+            font-variant-numeric: tabular-nums;
+            line-height: 1.2;
+        }}
+        .zw-tier-sub {{
+            font-size: 0.77rem;
+            color: var(--zw-text-secondary);
+            line-height: 1.35;
+        }}
+        .zw-legend-strip {{
+            background-color: var(--zw-bg-elevated);
+            border: 1px solid var(--zw-border);
+            border-radius: 10px;
+            padding: 9px 14px;
+            margin-top: 0.2rem;
+            margin-bottom: 0.65rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px 18px;
+            font-size: 0.82rem;
+            color: var(--zw-text-secondary);
+        }}
+        .zw-legend-strip strong {{
+            color: var(--zw-text-primary);
+        }}
+        .zw-benchmark-grid {{
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 0.35rem;
+            margin-bottom: 0.95rem;
         }}
 
         /* Empty States */
         .zw-empty-state {{
-            background-color: {BG_CARD};
-            border: 1px dashed {COLOR_GREEN};
-            border-radius: 12px;
-            padding: 24px;
+            background-color: var(--zw-bg-card);
+            border: 1.5px dashed var(--zw-green);
+            border-radius: 14px;
+            padding: 26px 24px;
             text-align: center;
             margin: 12px 0;
+            box-shadow: var(--zw-shadow-card);
         }}
         .zw-empty-title {{
             font-size: 1.06rem;
             font-weight: 700;
-            color: {TEXT_PRIMARY};
+            color: var(--zw-text-primary);
             margin-bottom: 4px;
         }}
         .zw-empty-sub {{
             font-size: 0.91rem;
-            color: {TEXT_SECONDARY};
+            color: var(--zw-text-secondary);
+        }}
+
+        /* Responsive Laptop & Compact Screen Refinements */
+        @media (max-width: 1100px) {{
+            .block-container {{
+                padding-left: 1rem !important;
+                padding-right: 1rem !important;
+            }}
+            div[data-testid="stMetric"] {{
+                padding: 13px 14px !important;
+                min-height: 108px;
+            }}
+            div[data-testid="stMetricValue"],
+            div[data-testid="stMetricValue"] > div {{
+                font-size: 1.32rem !important;
+            }}
+            .zw-agent-roster-grid {{
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }}
+            .zw-rec-impact-grid,
+            .zw-tier-grid,
+            .zw-benchmark-grid {{
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }}
+        }}
+        @media (max-width: 768px) {{
+            .block-container {{
+                padding-top: 2.5rem !important;
+                padding-left: 0.85rem !important;
+                padding-right: 0.85rem !important;
+            }}
+            div[data-testid="stHorizontalBlock"] {{
+                flex-wrap: wrap !important;
+                gap: 0.55rem !important;
+            }}
+            div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {{
+                flex: 1 1 100% !important;
+                width: 100% !important;
+            }}
+            div[data-testid="column"]:has(#zw-login-toggle-anchor) div[data-testid="stCheckbox"] {{
+                justify-content: flex-start !important;
+            }}
+            .zw-governance-steps,
+            .zw-agent-roster-grid,
+            .zw-rec-impact-grid,
+            .zw-tier-grid,
+            .zw-benchmark-grid {{
+                grid-template-columns: 1fr;
+            }}
+            .zw-auth-hero {{
+                padding: 13px 16px 12px 16px;
+            }}
+            .zw-auth-hero-title {{
+                font-size: 1.2rem;
+            }}
+            .zw-welcome-title {{
+                font-size: 1.15rem;
+            }}
+            .zw-card {{
+                padding: 14px 15px;
+            }}
+            .zw-badge {{
+                white-space: normal;
+            }}
         }}
         </style>
         """,
         unsafe_allow_html=True,
     )
+    return p
+
+
+def _compact_html(raw_html: str) -> str:
+    """Strip per-line indentation and blank lines so CommonMark never splits HTML into `<pre><code>` blocks."""
+    return "\n".join(line.strip() for line in raw_html.splitlines() if line.strip())
 
 
 def render_welcome_banner(
@@ -358,37 +1422,74 @@ def render_welcome_banner(
     latest_date: str,
     role_label: str | None = None,
 ) -> None:
-    """Render a high-contrast dark welcome banner at the top of the workspace."""
+    """Render a refined theme-adaptive SaaS store identity banner at the top of the workspace."""
     safe_store = html.escape(store_title)
     safe_date = html.escape(latest_date)
     role_badge = (
-        f'<span class="zw-badge zw-badge-green">{html.escape(role_label)}</span>'
+        f'<span class="zw-badge zw-badge-green">🛡️ {html.escape(role_label)}</span>'
         if role_label
         else ""
     )
     st.markdown(
-        f"""
-        <div class="zw-welcome-banner">
-            <div class="zw-card-header">
-                <div>
-                    <p class="zw-welcome-title">🥬 Zero-Waste Grocery — {safe_store}</p>
-                    <p class="zw-welcome-sub">
-                        Keep shelves fresh, prevent food waste before expiry, and protect daily store profit.
-                    </p>
-                </div>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                    {role_badge}
-                    <span class="zw-badge zw-badge-slate">Store Snapshot: {safe_date}</span>
+        _compact_html(
+            f"""
+            <div class="zw-welcome-banner">
+                <div class="zw-welcome-grid">
+                    <div>
+                        <p class="zw-welcome-eyebrow">Perishables Operations &amp; Freshness Intelligence</p>
+                        <p class="zw-welcome-title">🥬 Zero-Waste Grocery — {safe_store}</p>
+                        <p class="zw-welcome-sub">
+                            Keep shelves fresh, prevent food waste before expiry, and protect daily store profit.
+                        </p>
+                    </div>
+                    <div class="zw-welcome-badges">
+                        {role_badge}
+                        <span class="zw-badge zw-badge-slate">📅 Snapshot: {safe_date}</span>
+                    </div>
                 </div>
             </div>
-        </div>
-        """,
+            """
+        ),
+        unsafe_allow_html=True,
+    )
+
+
+def render_section_header(title: str, subtitle: str = "") -> None:
+    """Render a consistently spaced section heading and optional subtitle."""
+    safe_title = html.escape(title, quote=False).replace("&amp; ", "& ")
+    safe_sub = html.escape(subtitle, quote=False).replace("&amp; ", "& ")
+    sub_html = f'<p class="zw-section-sub">{safe_sub}</p>' if subtitle else ""
+    st.markdown(
+        _compact_html(
+            f"""
+            <div class="zw-section-header">
+                <h3 class="zw-section-title">{safe_title}</h3>
+                {sub_html}
+            </div>
+            """
+        ),
+        unsafe_allow_html=True,
+    )
+
+
+def render_info_notice(title: str, body_html: str) -> None:
+    """Render a theme-adaptive informational governance banner."""
+    st.markdown(
+        _compact_html(
+            f"""
+            <div class="zw-card zw-card-info" style="padding:13px 18px;margin-bottom:14px;">
+                <div class="zw-card-body" style="margin-top:0;">
+                    <strong>ℹ️ {html.escape(title)}:</strong> {body_html}
+                </div>
+            </div>
+            """
+        ),
         unsafe_allow_html=True,
     )
 
 
 def render_alert_summary_strip(counts: dict[str, int]) -> None:
-    """Render a compact, readable summary bar for the 4 alert categories on Overview."""
+    """Render a well-aligned, structured summary bar for the 4 alert categories on Overview."""
     total = int(counts.get("total", 0))
     crit = int(counts.get("critical", 0))
     low_c = int(counts.get("low_inventory", 0))
@@ -397,25 +1498,25 @@ def render_alert_summary_strip(counts: dict[str, int]) -> None:
     dem_c = int(counts.get("increasing_demand", 0))
 
     urgent_cls = "zw-badge-red" if crit > 0 else "zw-badge-green"
-    urgent_txt = f"{crit} Urgent Today" if crit > 0 else "0 Urgent"
+    urgent_txt = f"● {crit} Urgent Today" if crit > 0 else "● 0 Urgent"
 
     st.markdown(
-        f"""
-        <div class="zw-card" style="padding:14px 18px;margin-bottom:12px;">
-            <div class="zw-card-header" style="gap:10px;">
-                <div style="font-weight:700;color:{TEXT_PRIMARY};font-size:0.98rem;">
-                    🔔 Active Store Alerts ({total})
-                </div>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        _compact_html(
+            f"""
+            <div class="zw-alert-strip">
+                <div class="zw-alert-strip-left">
+                    <span class="zw-alert-strip-title">🔔 Active Store Alerts ({total})</span>
                     <span class="zw-badge {urgent_cls}">{urgent_txt}</span>
+                </div>
+                <div class="zw-alert-strip-pills">
                     <span class="zw-badge zw-badge-slate">🚨 Low Stock: {low_c}</span>
                     <span class="zw-badge zw-badge-slate">📦 Excess Stock: {exc_c}</span>
                     <span class="zw-badge zw-badge-slate">⏰ Near-Expiry: {exp_c}</span>
                     <span class="zw-badge zw-badge-slate">📈 Rising Demand: {dem_c}</span>
                 </div>
             </div>
-        </div>
-        """,
+            """
+        ),
         unsafe_allow_html=True,
     )
 
@@ -428,36 +1529,158 @@ def render_alert_card(
     message: str,
     recommended_action: str,
     metric_badge: str,
+    *,
+    store_name: str = "",
+    product_category: str = "",
 ) -> None:
-    """Render an intelligent plain-language alert card in the consistent dark SaaS style."""
+    """Render an intelligent plain-language alert card with distinct severity pills and store/category context."""
     sev_upper = str(severity).upper()
     if sev_upper == "CRITICAL":
         card_cls = "zw-card-urgent"
-        sev_badge = '<span class="zw-badge zw-badge-red">Urgent</span>'
+        sev_badge = '<span class="zw-badge zw-badge-red">● Urgent</span>'
     elif sev_upper == "WARNING":
         card_cls = "zw-card-warning"
-        sev_badge = '<span class="zw-badge zw-badge-amber">Needs Attention</span>'
+        sev_badge = '<span class="zw-badge zw-badge-amber">● Needs Attention</span>'
     else:
         card_cls = "zw-card-healthy"
-        sev_badge = '<span class="zw-badge zw-badge-green">Watch</span>'
+        sev_badge = '<span class="zw-badge zw-badge-green">● Watch</span>'
+
+    cat_low = category_label.lower()
+    if "low" in cat_low:
+        cat_cls = "zw-badge-purple"
+    elif "excess" in cat_low:
+        cat_cls = "zw-badge-blue"
+    elif "expiry" in cat_low:
+        cat_cls = "zw-badge-amber"
+    else:
+        cat_cls = "zw-badge-teal"
+
+    ctx_chips: list[str] = []
+    if store_name:
+        ctx_chips.append(f"<span>🏪 <strong>Store:</strong> {html.escape(store_name)}</span>")
+    if product_category:
+        ctx_chips.append(f"<span>🏷️ <strong>Category:</strong> {html.escape(product_category)}</span>")
+    ctx_html = f'<div class="zw-rec-context-chips">{"".join(ctx_chips)}</div>' if ctx_chips else ""
+
+    st.markdown(
+        _compact_html(
+            f"""
+            <div class="zw-card {card_cls}">
+                <div class="zw-card-header">
+                    <div class="zw-card-title">{html.escape(icon)} {html.escape(headline)}</div>
+                    <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+                        <span class="zw-badge {cat_cls}">{html.escape(category_label)}</span>
+                        <span class="zw-badge zw-badge-slate">{html.escape(metric_badge)}</span>
+                        {sev_badge}
+                    </div>
+                </div>
+                {ctx_html}
+                <div class="zw-card-body">{html.escape(message)}</div>
+                <div class="zw-card-action">👉 <strong>Recommended Action:</strong> {html.escape(recommended_action)}</div>
+            </div>
+            """
+        ),
+        unsafe_allow_html=True,
+    )
+
+
+def render_risk_tier_strip(
+    red_cnt: int,
+    orange_cnt: int,
+    yellow_cnt: int,
+    green_cnt: int,
+) -> None:
+    """Render a 4-tier visual summary clearly distinguishing Critical, High, Medium, and Low risk pairs."""
+    st.markdown(
+        f"""
+        <div class="zw-tier-grid">
+            <div class="zw-tier-card zw-card-urgent">
+                <div><span class="zw-badge zw-badge-red">● Critical Risk (RED)</span></div>
+                <div class="zw-tier-count">{int(red_cnt)} SKUs</div>
+                <div class="zw-tier-sub">Imminent spoilage or stockout exposure in 7d simulation</div>
+            </div>
+            <div class="zw-tier-card zw-card-warning">
+                <div><span class="zw-badge zw-badge-amber">● High Risk (ORANGE)</span></div>
+                <div class="zw-tier-count">{int(orange_cnt)} SKUs</div>
+                <div class="zw-tier-sub">Elevated waste or shelf-gap probability requiring action</div>
+            </div>
+            <div class="zw-tier-card">
+                <div><span class="zw-badge zw-badge-blue">● Medium Risk (YELLOW)</span></div>
+                <div class="zw-tier-count">{int(yellow_cnt)} SKUs</div>
+                <div class="zw-tier-sub">Moderate variance — monitor FEFO rotation &amp; order cycle</div>
+            </div>
+            <div class="zw-tier-card zw-card-healthy">
+                <div><span class="zw-badge zw-badge-green">● Low Risk (GREEN)</span></div>
+                <div class="zw-tier-count">{int(green_cnt)} SKUs</div>
+                <div class="zw-tier-sub">Balanced shelf stock and freshness cover across 7 days</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_fefo_batch_card(
+    batch_id: str,
+    product_name: str,
+    category: str,
+    store_name: str,
+    qty_units: float,
+    received_date: str,
+    expiry_date: str,
+    days_to_expiry: int,
+    at_risk_inr: float,
+    action_text: str,
+) -> None:
+    """Render a high-clarity FEFO expiring batch card highlighting shelf life and recommended action."""
+    dte = int(days_to_expiry)
+    if dte <= 1:
+        card_cls = "zw-card-urgent"
+        urg_badge = (
+            '<span class="zw-badge zw-badge-red">● Critical • Expires Today</span>'
+            if dte <= 0
+            else '<span class="zw-badge zw-badge-red">● Critical • Expires Tomorrow</span>'
+        )
+    elif dte == 2:
+        card_cls = "zw-card-warning"
+        urg_badge = '<span class="zw-badge zw-badge-amber">● High Risk • 2 Days Left</span>'
+    else:
+        card_cls = ""
+        urg_badge = f'<span class="zw-badge zw-badge-blue">● Medium • {dte} Days Left</span>'
 
     st.markdown(
         f"""
         <div class="zw-card {card_cls}">
             <div class="zw-card-header">
-                <div class="zw-card-title">{html.escape(icon)} {html.escape(headline)}</div>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                    <span class="zw-badge zw-badge-slate">{html.escape(category_label)}</span>
-                    <span class="zw-badge zw-badge-slate">{html.escape(metric_badge)}</span>
-                    {sev_badge}
+                <div class="zw-card-title">🥬 {html.escape(product_name)} — {html.escape(store_name)}</div>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    {urg_badge}
+                    <span class="zw-badge zw-badge-slate">{format_inr(at_risk_inr)} at risk</span>
                 </div>
             </div>
-            <div class="zw-card-body">{html.escape(message)}</div>
-            <div class="zw-card-action">👉 {html.escape(recommended_action)}</div>
+            <div class="zw-rec-context-chips">
+                <span>🏷️ <strong>Batch:</strong> {html.escape(batch_id)}</span>
+                <span>📦 <strong>Qty:</strong> {qty_units:,.0f} units ({html.escape(category)})</span>
+                <span>📅 <strong>Received:</strong> {html.escape(received_date)} → <strong>Expires:</strong> {html.escape(expiry_date)}</span>
+            </div>
+            <div class="zw-card-action">👉 <strong>FEFO Action:</strong> {html.escape(action_text)}</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
+
+
+def render_benchmark_strip(items: list[tuple[str, str, str]]) -> None:
+    """Render a 4-cell secondary KPI strip `[(label, value, subnote), ...]` for observed vs. model benchmarks."""
+    cells = "".join(
+        f'<div class="zw-tier-card">'
+        f'<div class="zw-rec-impact-label">{html.escape(lbl)}</div>'
+        f'<div class="zw-tier-count" style="font-size:1.15rem;margin-top:2px;">{html.escape(val)}</div>'
+        f'<div class="zw-tier-sub">{html.escape(sub)}</div>'
+        f"</div>"
+        for lbl, val, sub in items
+    )
+    st.markdown(f'<div class="zw-benchmark-grid">{cells}</div>', unsafe_allow_html=True)
 
 
 def render_user_registration_card(
@@ -468,7 +1691,7 @@ def render_user_registration_card(
     created_at: str,
     status: str = "PENDING",
 ) -> None:
-    """Render a dark SaaS review card for pending store manager account registrations."""
+    """Render a theme-adaptive SaaS review card for pending store manager account registrations."""
     status_norm = str(status).upper()
     if status_norm == "PENDING":
         badge = '<span class="zw-badge zw-badge-amber">Pending Approval</span>'
@@ -502,7 +1725,7 @@ def render_user_registration_card(
 
 
 def render_empty_state(title: str, subtitle: str) -> None:
-    """Render a clear dark-surface empty state when there are no issues."""
+    """Render a clear theme-adaptive empty state when there are no issues."""
     st.markdown(
         f"""
         <div class="zw-empty-state">
@@ -581,6 +1804,248 @@ def render_trend_card(
     )
 
 
+AGENT_IDENTITY_SPECS: dict[str, dict[str, str]] = {
+    "demand": {
+        "name": "Demand Agent",
+        "icon": "📈",
+        "badge_cls": "zw-badge-teal",
+        "description": "Demand forecasting and rising demand",
+    },
+    "freshness": {
+        "name": "Freshness Agent",
+        "icon": "🥬",
+        "badge_cls": "zw-badge-green",
+        "description": "Shelf-life and expiry risk",
+    },
+    "transfer": {
+        "name": "Transfer Agent",
+        "icon": "🚚",
+        "badge_cls": "zw-badge-blue",
+        "description": "Inter-store stock redistribution",
+    },
+    "markdown": {
+        "name": "Markdown Agent",
+        "icon": "🏷️",
+        "badge_cls": "zw-badge-amber",
+        "description": "Discount recommendations",
+    },
+    "replenishment": {
+        "name": "Replenishment Agent",
+        "icon": "📦",
+        "badge_cls": "zw-badge-purple",
+        "description": "Inventory replenishment",
+    },
+}
+
+
+def get_agent_identity(agent_role: str) -> dict[str, str]:
+    """Return canonical display name, icon, badge class, and description for one of the 5 AI agents."""
+    key = str(agent_role or "").strip().lower()
+    return AGENT_IDENTITY_SPECS.get(
+        key,
+        {
+            "name": "Demand Agent",
+            "icon": "📈",
+            "badge_cls": "zw-badge-teal",
+            "description": "Demand forecasting and rising demand",
+        },
+    )
+
+
+def render_governance_workflow_banner() -> None:
+    """Render the 3-step Human-in-the-Loop AI authorization & staff execution governance banner."""
+    st.markdown(
+        """
+        <div class="zw-governance-bar">
+            <div class="zw-card-header">
+                <div class="zw-card-title" style="font-size:0.95rem;">
+                    🛡️ Human-in-the-Loop AI Governance &amp; Store Execution Protocol
+                </div>
+                <span class="zw-badge zw-badge-green">Advisory Mode • Human Supervised</span>
+            </div>
+            <div class="zw-governance-steps">
+                <div class="zw-governance-step">
+                    <strong>1. AI Agents Generate Advisories</strong>
+                    Five specialized Gemini agents &amp; deterministic validators analyze forecasts, FEFO batches, and risk to propose bounded actions.
+                </div>
+                <div class="zw-governance-step">
+                    <strong>2. Managers Review &amp; Authorize</strong>
+                    Clicking <em>Approve</em> or <em>Reject</em> records manager authorization and reviewer identity in the audit log only.
+                </div>
+                <div class="zw-governance-step">
+                    <strong>3. Store Staff Execute Physically</strong>
+                    Physical inter-store transfers, POS/shelf price discounts, and supplier purchase orders must still be carried out by store staff.
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_agent_roster_strip(
+    total_by_role: dict[str, int],
+    pending_by_role: dict[str, int],
+) -> None:
+    """Render a 5-card strip visually distinguishing all five specialized AI agents."""
+    tiles_html: list[str] = []
+    for role_key in ("demand", "freshness", "transfer", "markdown", "replenishment"):
+        spec = AGENT_IDENTITY_SPECS[role_key]
+        tot = int(total_by_role.get(role_key, 0))
+        pnd = int(pending_by_role.get(role_key, 0))
+        tiles_html.append(
+            f'<div class="zw-agent-tile">'
+            f'<div><span class="zw-badge {spec["badge_cls"]}">{spec["icon"]} {html.escape(spec["name"])}</span></div>'
+            f'<div class="zw-agent-tile-desc">{html.escape(spec["description"])}</div>'
+            f'<div class="zw-agent-tile-counts">'
+            f"<span><strong>{tot}</strong> advisories</span>"
+            f"<span><strong>{pnd}</strong> pending</span>"
+            f"</div>"
+            f"</div>"
+        )
+    st.markdown(
+        f'<div class="zw-agent-roster-grid">{"".join(tiles_html)}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def classify_recommendation_priority(row: Any, params: dict[str, Any]) -> str:
+    """Deterministically classify a recommendation into `'URGENT'`, `'HIGH'`, or `'STANDARD'`."""
+    act = str(row.get("action_type", "")).upper()
+    role = str(row.get("agent_role", "")).lower()
+    benefit = float(row.get("expected_recovery_value", 0.0) or 0.0)
+    dte = int(params.get("days_to_expiry", params.get("days_to_expiry_now", 99)) or 99)
+
+    if (
+        dte <= 1
+        or benefit >= 250.0
+        or "RESCUE" in act
+        or "EXPEDITE" in act
+        or (role == "markdown" and dte <= 2)
+    ):
+        return "URGENT"
+    if (
+        dte <= 3
+        or benefit >= 50.0
+        or role in {"transfer", "markdown", "replenishment"}
+        or "SURGE" in act
+    ):
+        return "HIGH"
+    return "STANDARD"
+
+
+def build_recommendation_title(row: Any, params: dict[str, Any]) -> str:
+    """Build a concise, executive action title for a recommendation card."""
+    role = str(row.get("agent_role", "")).lower()
+    act = str(row.get("action_type", "")).upper()
+    prod = str(row.get("product_name", "Product"))
+    store = str(row.get("store_name", "Store"))
+
+    if role == "transfer":
+        qty = float(params.get("transfer_qty", row.get("expected_waste_reduction_units", 0) or 0))
+        src = str(params.get("source_store_name", store))
+        dst = str(params.get("target_store_name", "Receiving Store"))
+        return f"Redistribute {qty:.0f} Units of {prod}: {src} → {dst}"
+    if role == "markdown":
+        disc = float(params.get("recommended_discount_pct", 0.2) or 0.2) * 100.0
+        return f"Apply {disc:.0f}% Clearance Discount on {prod} — {store}"
+    if role == "replenishment":
+        rec_q = float(params.get("recommended_order_qty", 0) or 0)
+        if "HOLD" in act or rec_q == 0:
+            return f"Hold Next Supplier Delivery for {prod} — {store}"
+        if "REDUCE" in act:
+            return f"Reduce Next {prod} Order to {rec_q:.0f} Units — {store}"
+        return f"Replenish {rec_q:.0f} Fresh Units of {prod} — {store}"
+    if role == "freshness":
+        if "RESCUE" in act:
+            return f"Immediate Front-Counter Clearance / Food Rescue for {prod} — {store}"
+        return f"Prioritize Earliest-Expiry FEFO Batch of {prod} — {store}"
+    if "SURGE" in act:
+        return f"Prepare Shelf Buffer for Rising {prod} Demand — {store}"
+    if "SOFTENING" in act:
+        return f"Temper Ordering for Slower {prod} Demand — {store}"
+    return f"Monitor 7-Day Demand Uncertainty for {prod} — {store}"
+
+
+def build_recommendation_impact_metrics(
+    row: Any,
+    params: dict[str, Any],
+) -> list[tuple[str, str, bool]]:
+    """Extract 4 structured `(label, formatted_value, highlight_green)` impact cells from real data."""
+    role = str(row.get("agent_role", "")).lower()
+    benefit = float(row.get("expected_recovery_value", 0.0) or 0.0)
+    waste_u = float(row.get("expected_waste_reduction_units", 0.0) or 0.0)
+    benefit_str = f"{format_inr(benefit)} (est.)" if benefit > 0 else "Risk mitigation"
+
+    if role == "transfer":
+        t_qty = float(params.get("transfer_qty", waste_u) or 0.0)
+        src_qty = float(params.get("source_batch_qty_on_hand", t_qty) or 0.0)
+        dte_now = int(params.get("days_to_expiry_now", 2) or 2)
+        exp_dt = str(params.get("batch_expiry_date", "—") or "—")
+        t_cost = float(params.get("total_transfer_cost_inr", 0.0) or 0.0)
+        return [
+            ("Transfer Quantity", f"{t_qty:.0f} of {src_qty:.0f} units", False),
+            ("Batch Expiry", f"{dte_now}d left ({exp_dt})", False),
+            ("Est. Logistics Cost", format_inr(t_cost), False),
+            ("Projected Net Benefit", benefit_str, benefit > 0),
+        ]
+
+    if role == "markdown":
+        elig = float(params.get("eligible_units", 0.0) or 0.0)
+        dte = int(params.get("days_to_expiry", 1) or 1)
+        exp_dt = str(params.get("expiry_date", "—") or "—")
+        cur_p = float(params.get("current_price", 0.0) or 0.0)
+        new_p = float(params.get("discounted_price", 0.0) or 0.0)
+        disc = float(params.get("recommended_discount_pct", 0.0) or 0.0) * 100.0
+        return [
+            ("Eligible Stock", f"{elig:.0f} units", False),
+            ("Expiry Horizon", f"{dte}d left ({exp_dt})", False),
+            ("Markdown Price", f"{format_inr(cur_p)} → {format_inr(new_p)} (-{disc:.0f}%)", False),
+            ("Projected Net Benefit", benefit_str, benefit > 0),
+        ]
+
+    if role == "replenishment":
+        cur_s = float(params.get("current_active_stock", 0.0) or 0.0)
+        rec_q = float(params.get("recommended_order_qty", 0.0) or 0.0)
+        base_q = float(params.get("baseline_policy_order_qty", 0.0) or 0.0)
+        arr_dt = str(params.get("arrival_date", "Next cycle") or "Next cycle")
+        so_prob = float(params.get("policy_stockout_prob", 0.0) or 0.0) * 100.0
+        sp_prob = float(params.get("policy_spoilage_prob", 0.0) or 0.0) * 100.0
+        return [
+            ("Current Shelf Stock", f"{cur_s:.0f} units", False),
+            ("Replenishment Qty", f"{rec_q:.0f} units (policy {base_q:.0f})", False),
+            ("Arrival & Risk (Sim)", f"{arr_dt} • SO {so_prob:.0f}% / Sp {sp_prob:.0f}%", False),
+            ("Projected Benefit", benefit_str if benefit > 0 else f"~{waste_u:.1f}u waste avoided", benefit > 0),
+        ]
+
+    if role == "freshness":
+        qty = float(params.get("quantity_on_hand", 0.0) or 0.0)
+        dte = int(params.get("days_to_expiry", 1) or 1)
+        exp_dt = str(params.get("expiry_date", "—") or "—")
+        sp_prob = float(params.get("spoilage_probability", 0.0) or 0.0) * 100.0
+        unsold = float(params.get("projected_unsold_units", 0.0) or 0.0)
+        return [
+            ("Batch Quantity", f"{qty:.0f} units on shelf", False),
+            ("Expiry Date", f"{dte}d left ({exp_dt})", False),
+            ("Spoilage Risk (Sim)", f"{sp_prob:.1f}% ({unsold:.0f}u at risk)", False),
+            ("Projected Benefit", benefit_str if benefit > 0 else "FEFO shelf protection", benefit > 0),
+        ]
+
+    # Demand Agent
+    p10 = float(params.get("p10_7d_total", 0.0) or 0.0)
+    p50 = float(params.get("p50_7d_total", 0.0) or 0.0)
+    p90 = float(params.get("p90_7d_total", 0.0) or 0.0)
+    ratio = float(params.get("forecast_vs_recent_ratio", 1.0) or 1.0)
+    pct = (ratio - 1.0) * 100.0
+    so_days = int(params.get("recent_7d_stockout_days", 0) or 0)
+    return [
+        ("Expected 7d Sales", f"~{p50:.0f} units (P50)", False),
+        ("7d Forecast Range", f"{p10:.0f}–{p90:.0f} units", False),
+        ("Velocity vs. 14d", f"{pct:+.0f}% ({so_days}d stockouts)", False),
+        ("Projected Impact", "Demand & stockout guard", False),
+    ]
+
+
 def render_recommendation_card(
     header_title: str,
     category_label: str,
@@ -589,45 +2054,150 @@ def render_recommendation_card(
     action_text: str,
     qty_text: str,
     benefit_inr: float,
+    *,
+    agent_role: str = "",
+    product_name: str = "",
+    product_category: str = "",
+    store_name: str = "",
+    batch_id: str = "",
+    recommendation_id: str = "",
+    priority_level: str = "",
+    generation_source: str = "",
+    confidence: float = 0.0,
+    impact_metrics: list[tuple[str, str, bool]] | None = None,
 ) -> None:
-    """Render an actionable recommendation card with clear hierarchy and dark contrast."""
+    """Render an executive AI recommendation card with agent identity, impact grid, and status badges."""
     status_norm = status.upper()
     if status_norm == "PENDING":
-        status_badge = '<span class="zw-badge zw-badge-amber">Waiting for Review</span>'
+        status_badge = '<span class="zw-badge zw-badge-amber">⏳ Waiting for Review</span>'
     elif status_norm == "APPROVED":
-        status_badge = '<span class="zw-badge zw-badge-green">Approved</span>'
+        status_badge = '<span class="zw-badge zw-badge-green">✓ Approved</span>'
     else:
-        status_badge = '<span class="zw-badge zw-badge-red">Rejected</span>'
+        status_badge = '<span class="zw-badge zw-badge-red">✕ Rejected</span>'
+
+    prio_norm = str(priority_level or ("URGENT" if benefit_inr >= 250 else ("HIGH" if benefit_inr > 0 else "STANDARD"))).upper()
+    if prio_norm == "URGENT":
+        prio_badge = '<span class="zw-badge zw-badge-red">● Urgent Priority</span>'
+    elif prio_norm == "HIGH":
+        prio_badge = '<span class="zw-badge zw-badge-amber">● High Priority</span>'
+    else:
+        prio_badge = '<span class="zw-badge zw-badge-slate">● Advisory</span>'
 
     card_border = (
         "zw-card-healthy"
         if status_norm == "APPROVED"
-        else ("zw-card-urgent" if benefit_inr >= 250 else ("zw-card-warning" if benefit_inr > 0 else ""))
+        else ("zw-card-urgent" if prio_norm == "URGENT" else ("zw-card-warning" if prio_norm == "HIGH" else ""))
     )
-    benefit_text = format_inr(benefit_inr) if benefit_inr > 0 else "Prevents waste / empty shelf"
+
+    spec = get_agent_identity(agent_role) if agent_role else None
+    agent_pill = (
+        f'<span class="zw-badge {spec["badge_cls"]}">{spec["icon"]} {html.escape(spec["name"])}</span>'
+        if spec is not None
+        else ""
+    )
+    gen_badge = (
+        f'<span class="zw-badge zw-badge-slate">✦ Gemini Verified ({confidence * 100:.0f}%)</span>'
+        if "gemini" in str(generation_source).lower() and confidence > 0
+        else (
+            '<span class="zw-badge zw-badge-slate">✦ Gemini Verified</span>'
+            if "gemini" in str(generation_source).lower()
+            else '<span class="zw-badge zw-badge-slate">⚙️ Policy Validated</span>'
+        )
+    )
+
+    context_parts: list[str] = []
+    if product_name:
+        cat_suffix = f" ({html.escape(product_category)})" if product_category else ""
+        context_parts.append(f"<span>📦 <strong>Product:</strong> {html.escape(product_name)}{cat_suffix}</span>")
+    if store_name:
+        context_parts.append(f"<span>🏪 <strong>Store:</strong> {html.escape(store_name)}</span>")
+    if batch_id and str(batch_id).upper() != "ALL":
+        context_parts.append(f"<span>🏷️ <strong>Batch:</strong> {html.escape(str(batch_id))}</span>")
+    if recommendation_id:
+        context_parts.append(f"<span>🆔 <strong>ID:</strong> {html.escape(recommendation_id)}</span>")
+    context_html = (
+        f'<div class="zw-rec-context-chips">{"".join(context_parts)}</div>'
+        if context_parts
+        else ""
+    )
+
+    if impact_metrics:
+        cells = "".join(
+            f'<div class="zw-rec-impact-cell">'
+            f'<div class="zw-rec-impact-label">{html.escape(lbl)}</div>'
+            f'<div class="zw-rec-impact-val{" zw-rec-impact-val-green" if hi else ""}">{html.escape(val)}</div>'
+            f"</div>"
+            for lbl, val, hi in impact_metrics
+        )
+        impact_html = f'<div class="zw-rec-impact-grid">{cells}</div>'
+    else:
+        benefit_text = f"{format_inr(benefit_inr)} (est.)" if benefit_inr > 0 else "Prevents waste / empty shelf"
+        impact_html = (
+            f'<div class="zw-card-meta">'
+            f'<div>📦 <strong>Quantity:</strong> {html.escape(qty_text)}</div>'
+            f'<div>💰 <strong>Projected Benefit:</strong> <span class="zw-benefit-highlight">{html.escape(benefit_text)}</span></div>'
+            f"</div>"
+        )
 
     st.markdown(
-        f"""
-        <div class="zw-card {card_border}">
-            <div class="zw-card-header">
-                <div class="zw-card-title">{html.escape(header_title)}</div>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                    <span class="zw-badge zw-badge-slate">{html.escape(category_label)}</span>
-                    {status_badge}
+        _compact_html(
+            f"""
+            <div class="zw-card zw-rec-card {card_border}">
+                <div class="zw-rec-top-meta">
+                    <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+                        {agent_pill}
+                        <span class="zw-badge zw-badge-slate">{html.escape(category_label)}</span>
+                        {gen_badge}
+                    </div>
+                    <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+                        {prio_badge}
+                        {status_badge}
+                    </div>
                 </div>
+                <div class="zw-card-title">{html.escape(header_title)}</div>
+                {context_html}
+                <div class="zw-card-body">
+                    <strong>Problem:</strong> {html.escape(problem_text)}
+                </div>
+                <div class="zw-card-action">
+                    <strong>Recommended Action:</strong> {html.escape(action_text)}
+                </div>
+                {impact_html}
             </div>
-            <div class="zw-card-body">
-                <strong style="color:{TEXT_PRIMARY};">Problem:</strong> {html.escape(problem_text)}
-            </div>
-            <div class="zw-card-action">
-                <strong>Recommended Action:</strong> {html.escape(action_text)}
-            </div>
-            <div class="zw-card-meta">
-                <div>📦 <strong>Quantity:</strong> {html.escape(qty_text)}</div>
-                <div>💰 <strong>Projected Benefit:</strong> <span class="zw-benefit-highlight">{html.escape(benefit_text)}</span></div>
-            </div>
-        </div>
-        """,
+            """
+        ),
+        unsafe_allow_html=True,
+    )
+
+
+def render_decision_recorded_bar(
+    status: str,
+    reviewer_str: str,
+    reviewed_at_str: str = "",
+) -> None:
+    """Render the post-review decision audit badge, reviewer identity, and staff-execution note."""
+    status_norm = str(status).upper()
+    if status_norm == "APPROVED":
+        decision_badge = '<span class="zw-badge zw-badge-green">✓ Decision Recorded: Approved</span>'
+        exec_note = (
+            '<div class="zw-review-subnote">'
+            "Manager authorization recorded — store staff must still physically execute stock transfers, shelf price discounts, or supplier orders."
+            "</div>"
+        )
+    else:
+        decision_badge = '<span class="zw-badge zw-badge-red">✕ Decision Recorded: Rejected</span>'
+        exec_note = (
+            '<div class="zw-review-subnote">'
+            "Recommendation declined — no store action authorized."
+            "</div>"
+        )
+    ts_suffix = f" • {html.escape(reviewed_at_str)}" if reviewed_at_str else ""
+    by_note = (
+        f'<div class="zw-review-meta">'
+        f"Reviewed by: <strong>{html.escape(reviewer_str)}</strong>{ts_suffix}</div>"
+    )
+    st.markdown(
+        f'<div class="zw-decision-audit-bar">{decision_badge}{by_note}{exec_note}</div>',
         unsafe_allow_html=True,
     )
 
@@ -639,8 +2209,9 @@ def render_comparison_card(
     is_positive: bool,
 ) -> None:
     """Render a side-by-side restocking comparison card on Performance."""
+    p = get_theme_palette()
     card_cls = "zw-card-healthy" if is_positive else "zw-card-urgent"
-    accent_color = COLOR_GREEN if is_positive else COLOR_CRITICAL
+    accent_color = p.accent_green_text if is_positive else p.color_critical
     st.markdown(
         f"""
         <div class="zw-card {card_cls}">

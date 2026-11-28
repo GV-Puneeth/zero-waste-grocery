@@ -10,21 +10,22 @@ from streamlit.testing.v1 import AppTest
 from config.settings import get_settings
 from dashboard.auth import AUTH_SESSION_KEY, build_user_session
 from dashboard.charts import (
+    build_approval_status_chart,
     build_category_performance_chart,
+    build_risk_distribution_chart,
     build_simple_demand_chart,
     build_simple_restocking_comparison_chart,
     build_simple_store_health_chart,
     build_single_store_category_health_chart,
+    build_stock_vs_demand_chart,
+    build_store_performance_chart,
 )
-from dashboard.layout import NAVIGATION_PAGES
+from dashboard.layout import ADMIN_NAVIGATION_PAGES, NAVIGATION_PAGES
 from dashboard.styles import (
-    BG_CARD,
-    BG_MAIN,
-    BG_SIDEBAR,
-    BORDER_CARD,
-    COLOR_CRITICAL,
-    COLOR_GREEN,
-    COLOR_WARNING,
+    DARK_PALETTE,
+    DEFAULT_THEME_MODE,
+    LIGHT_PALETTE,
+    THEME_STATE_KEY,
     format_inr,
 )
 from database.connection import DatabaseConnection
@@ -79,21 +80,39 @@ class RedesignedDashboardUITests(unittest.TestCase):
         at = _authenticated_apptest(app_path, username="admin")
         self.assertFalse(at.exception, f"Overview failed: {at.exception}")
 
-        # 1. Overview checks: 4 primary KPIs + Alerts summary + Today's Priority + dark palette CSS
+        # 1. Overview checks: 4 primary KPIs + Alerts summary + Today's Priority + Light Mode default palette CSS
+        self.assertEqual(DEFAULT_THEME_MODE, "light")
+        self.assertEqual(at.session_state[THEME_STATE_KEY], "light")
         all_md_overview = " ".join(str(m.value) for m in at.markdown)
         self.assertIn("Zero-Waste Grocery", all_md_overview)
         self.assertIn("Alerts & Notifications", all_md_overview)
         self.assertIn("Today's Priority", all_md_overview)
-        for token in (BG_MAIN, BG_SIDEBAR, BG_CARD, BORDER_CARD, COLOR_GREEN, COLOR_WARNING, COLOR_CRITICAL):
+        for token in (
+            LIGHT_PALETTE.bg_main,
+            LIGHT_PALETTE.bg_card,
+            LIGHT_PALETTE.border_card,
+            LIGHT_PALETTE.primary_green,
+            LIGHT_PALETTE.text_primary,
+        ):
             self.assertIn(token, all_md_overview)
-        self.assertNotIn("background: #ffffff", all_md_overview.lower())
-        self.assertNotIn("#0f172a", all_md_overview.lower())
         self.assertEqual(len(at.metric), 4)
 
-        # 2. Dedicated Alerts & Notifications page
+        # 2. Dedicated Alerts & Notifications page: zero blank-line CommonMark code-block breaks & accurate limit
         at.sidebar.radio[0].set_value("Alerts & Notifications").run()
         self.assertFalse(at.exception, f"Alerts & Notifications failed: {at.exception}")
         self.assertEqual(len(at.metric), 4)
+        alert_cards_md = [str(m.value) for m in at.markdown if 'class="zw-card ' in str(m.value)]
+        self.assertGreater(len(alert_cards_md), 0)
+        for card_html in alert_cards_md:
+            # Every HTML line must have zero blank lines and zero >=4-space CommonMark code-block indents
+            for ln in card_html.splitlines():
+                self.assertTrue(ln.strip(), f"Blank line found inside alert card HTML: {card_html!r}")
+                self.assertFalse(ln.startswith("    "), f"4-space code-block indent in alert card HTML: {ln!r}")
+        if len(at.slider) > 0:
+            at.slider(key="alerts_page_limit").set_value(8).run()
+            self.assertFalse(at.exception)
+            resized_cards = [str(m.value) for m in at.markdown if "Recommended Action:" in str(m.value)]
+            self.assertEqual(len(resized_cards), 8)
 
         # 3. Demand & Stock: plain language, no P10/P50/P90 jargon in primary headings
         at.sidebar.radio[0].set_value("Demand & Stock").run()
@@ -248,16 +267,229 @@ class RedesignedDashboardUITests(unittest.TestCase):
                     os.environ["SQLITE_DB_PATH"] = prev_db_env
                 get_settings.cache_clear()
 
-    def test_dark_chart_backgrounds_match_card_palette(self) -> None:
-        for fig in (
-            build_simple_store_health_chart(),
-            build_single_store_category_health_chart(),
-            build_category_performance_chart(),
-            build_simple_demand_chart(),
-            build_simple_restocking_comparison_chart(),
+    def test_light_and_dark_chart_backgrounds_and_axes_match_theme_palettes(self) -> None:
+        chart_builders = (
+            build_simple_store_health_chart,
+            build_single_store_category_health_chart,
+            build_category_performance_chart,
+            build_store_performance_chart,
+            build_simple_demand_chart,
+            build_simple_restocking_comparison_chart,
+            build_stock_vs_demand_chart,
+            build_risk_distribution_chart,
+            build_approval_status_chart,
+        )
+
+        # Default (Light Mode)
+        for builder in chart_builders:
+            fig_light = builder()
+            self.assertEqual(fig_light.layout.paper_bgcolor, LIGHT_PALETTE.bg_card)
+            self.assertEqual(fig_light.layout.plot_bgcolor, LIGHT_PALETTE.bg_card)
+            self.assertEqual(fig_light.layout.font.color, LIGHT_PALETTE.text_primary)
+
+        # Explicit Dark Mode
+        for builder in chart_builders:
+            fig_dark = builder(theme_mode="dark")
+            self.assertEqual(fig_dark.layout.paper_bgcolor, DARK_PALETTE.bg_card)
+            self.assertEqual(fig_dark.layout.plot_bgcolor, DARK_PALETTE.bg_card)
+            self.assertEqual(fig_dark.layout.font.color, DARK_PALETTE.text_primary)
+
+    def test_theme_switcher_defaults_light_switches_dark_and_persists_across_7_pages_and_logout(self) -> None:
+        app_path = Path(__file__).resolve().parent.parent / "app.py"
+
+        # 1. Unauthenticated new user lands in Light Mode by default
+        at = AppTest.from_file(str(app_path), default_timeout=30).run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state[THEME_STATE_KEY], "light")
+        login_toggle = at.toggle(key="theme_toggle_login")
+        self.assertFalse(login_toggle.value)
+        md_login_light = " ".join(str(m.value) for m in at.markdown)
+        self.assertIn("LIGHT MODE", md_login_light)
+        self.assertIn(LIGHT_PALETTE.bg_main, md_login_light)
+
+        # 2. Switch to Dark Mode on login screen -> persists after 1-click Admin sign-in
+        login_toggle.set_value(True).run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state[THEME_STATE_KEY], "dark")
+        md_login_dark = " ".join(str(m.value) for m in at.markdown)
+        self.assertIn("DARK MODE", md_login_dark)
+        self.assertIn(DARK_PALETTE.bg_main, md_login_dark)
+
+        at.button(key="quick_admin_login_btn").click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state[THEME_STATE_KEY], "dark")
+        self.assertTrue(at.sidebar.toggle(key="theme_toggle_sidebar").value)
+
+        # 3. Navigate across ALL 7 pages in Dark Mode -> theme persists & zero exceptions
+        for page in ADMIN_NAVIGATION_PAGES:
+            at.sidebar.radio[0].set_value(page).run()
+            self.assertFalse(at.exception, f"Dark Mode failed on {page}: {at.exception}")
+            self.assertEqual(at.session_state[THEME_STATE_KEY], "dark")
+            md_page_dark = " ".join(str(m.value) for m in at.markdown)
+            self.assertIn(DARK_PALETTE.bg_card, md_page_dark)
+            for chart_el in at.get("plotly_chart"):
+                self.assertIn(DARK_PALETTE.bg_card.lower(), str(chart_el.proto).lower())
+
+        # 4. Toggle back to Light Mode while on User Management -> stays logged in on User Management!
+        at.sidebar.toggle(key="theme_toggle_sidebar").set_value(False).run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state[THEME_STATE_KEY], "light")
+        self.assertEqual(at.sidebar.radio[0].value, "User Management")
+        self.assertIn(AUTH_SESSION_KEY, at.session_state)
+
+        # 5. Navigate across ALL 7 pages in Light Mode -> theme & chart surfaces match LIGHT_PALETTE
+        for page in ADMIN_NAVIGATION_PAGES:
+            at.sidebar.radio[0].set_value(page).run()
+            self.assertFalse(at.exception, f"Light Mode failed on {page}: {at.exception}")
+            self.assertEqual(at.session_state[THEME_STATE_KEY], "light")
+            md_page_light = " ".join(str(m.value) for m in at.markdown)
+            self.assertIn(LIGHT_PALETTE.bg_main, md_page_light)
+            for chart_el in at.get("plotly_chart"):
+                self.assertIn(LIGHT_PALETTE.bg_card.lower(), str(chart_el.proto).lower())
+
+        # 6. Switch to Dark Mode, then Sign Out -> auth session cleared, Dark Mode preference preserved!
+        at.sidebar.toggle(key="theme_toggle_sidebar").set_value(True).run()
+        self.assertEqual(at.session_state[THEME_STATE_KEY], "dark")
+        at.sidebar.button(key="sidebar_sign_out").click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual(len(at.sidebar.radio), 0)  # Signed out back to login screen
+        self.assertEqual(at.session_state[THEME_STATE_KEY], "dark")
+        self.assertTrue(at.toggle(key="theme_toggle_login").value)
+
+    def test_login_portal_compact_layout_preserves_form_inputs_and_demo_buttons_across_themes(self) -> None:
+        app_path = Path(__file__).resolve().parent.parent / "app.py"
+        at = AppTest.from_file(str(app_path), default_timeout=30).run()
+        self.assertFalse(at.exception)
+
+        # 1. Verify compact branding card, green top border, leaf logo, unclipped header clearance, and distinct tabs
+        md_light = " ".join(str(m.value) for m in at.markdown)
+        self.assertIn("🥬 Zero-Waste Grocery", md_light)
+        self.assertIn("zw-auth-hero", md_light)
+        self.assertIn("zw-auth-divider", md_light)
+        self.assertIn("padding-top: 2.35rem !important;", md_light)
+        self.assertEqual([t.label for t in at.tabs], ["Sign In", "Create Account"])
+
+        # 2. Populate Sign In and Create Account fields, then switch Light -> Dark -> Light: form state MUST stay intact
+        at.text_input(key="login_username").set_value("mysuru_central")
+        at.text_input(key="reg_full_name").set_value("Deepa Murthy")
+        at.text_input(key="reg_email").set_value("deepa.murthy@store.in")
+        at.text_input(key="reg_username").set_value("deepa_saraswathi")
+        at.selectbox(key="reg_store_select").set_value("Saraswathipuram")
+
+        at.toggle(key="theme_toggle_login").set_value(True).run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state[THEME_STATE_KEY], "dark")
+        self.assertEqual(at.text_input(key="login_username").value, "mysuru_central")
+        self.assertEqual(at.text_input(key="reg_full_name").value, "Deepa Murthy")
+        self.assertEqual(at.text_input(key="reg_email").value, "deepa.murthy@store.in")
+        self.assertEqual(at.text_input(key="reg_username").value, "deepa_saraswathi")
+        self.assertEqual(at.selectbox(key="reg_store_select").value, "Saraswathipuram")
+
+        at.toggle(key="theme_toggle_login").set_value(False).run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state[THEME_STATE_KEY], "light")
+        self.assertEqual(at.text_input(key="login_username").value, "mysuru_central")
+        self.assertEqual(at.text_input(key="reg_full_name").value, "Deepa Murthy")
+
+        # 3. Verify Try Demo User button works in Light Mode and Admin Login works in Dark Mode
+        at.button(key="quick_demo_user_btn").click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state[THEME_STATE_KEY], "light")
+        self.assertEqual(len(at.sidebar.radio), 1)
+        self.assertIn("Mysuru Central", " ".join(str(m.value) for m in at.markdown))
+
+        at.sidebar.button(key="sidebar_sign_out").click().run()
+        at.toggle(key="theme_toggle_login").set_value(True).run()
+        at.button(key="quick_admin_login_btn").click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state[THEME_STATE_KEY], "dark")
+        self.assertTrue(any("User Management" in str(opt) for opt in at.sidebar.radio[0].options))
+
+    def test_overview_polish_kpi_icons_banner_alerts_and_sidebar_in_both_themes(self) -> None:
+        app_path = Path(__file__).resolve().parent.parent / "app.py"
+        at = _authenticated_apptest(app_path, username="admin")
+        self.assertFalse(at.exception)
+
+        # 1. Verify 4 Overview KPI cards with meaningful icons and preserved values in Light Mode
+        self.assertEqual(len(at.metric), 4)
+        metric_labels = [str(m.label) for m in at.metric]
+        self.assertTrue(any("Items Needing Attention" in lbl for lbl in metric_labels))
+        self.assertTrue(any("Near-Expiry Stock" in lbl for lbl in metric_labels))
+        self.assertTrue(any("Expected Food Waste (7d)" in lbl for lbl in metric_labels))
+        self.assertTrue(any("Projected Benefit (Pending)" in lbl for lbl in metric_labels))
+
+        # 2. Verify refined header banner, alert summary strip, severity badges, and optimized sidebar CSS
+        md_light = " ".join(str(m.value) for m in at.markdown)
+        self.assertIn("zw-welcome-banner", md_light)
+        self.assertIn("zw-alert-strip", md_light)
+        self.assertIn("zw-section-header", md_light)
+        self.assertIn("Store Shelf Health", md_light)
+        self.assertIn("clamp(244px, 18.2vw, 268px)", md_light)
+        sidebar_md = " ".join(str(m.value) for m in at.sidebar.markdown)
+        self.assertIn("Zero-Waste Grocery", sidebar_md)
+
+        # 3. Switch Overview to Dark Mode and single-store view -> verify zero regressions or hardcoded hex leaks
+        at.sidebar.toggle(key="theme_toggle_sidebar").set_value(True).run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state[THEME_STATE_KEY], "dark")
+        md_dark = " ".join(str(m.value) for m in at.markdown)
+        self.assertIn(DARK_PALETTE.bg_card, md_dark)
+        for chart_el in at.get("plotly_chart"):
+            self.assertIn(DARK_PALETTE.bg_card.lower(), str(chart_el.proto).lower())
+
+        at.selectbox(key="zw_overview_store_select").set_value("Mysuru Central").run()
+        self.assertFalse(at.exception)
+        self.assertIn("Zero-Waste Grocery — Mysuru Central", " ".join(str(m.value) for m in at.markdown))
+
+    def test_ai_recommendations_five_agent_identities_filters_search_and_governance_in_both_themes(self) -> None:
+        app_path = Path(__file__).resolve().parent.parent / "app.py"
+
+        # 1. Admin view: all 5 AI agents, governance workflow bar, store/priority/search filters
+        at = _authenticated_apptest(app_path, username="admin")
+        at.sidebar.radio[0].set_value("AI Recommendations").run()
+        self.assertFalse(at.exception)
+
+        md_light = " ".join(str(m.value) for m in at.markdown)
+        for agent_display_name in (
+            "Demand Agent",
+            "Freshness Agent",
+            "Transfer Agent",
+            "Markdown Agent",
+            "Replenishment Agent",
         ):
-            self.assertEqual(fig.layout.paper_bgcolor, BG_CARD)
-            self.assertEqual(fig.layout.plot_bgcolor, BG_CARD)
+            self.assertIn(agent_display_name, md_light)
+
+        # Verify 3-step Human-in-the-Loop Governance notice & no internal CamelCase class names
+        self.assertIn("Human-in-the-Loop AI Governance", md_light)
+        self.assertIn("Store Staff Execute Physically", md_light)
+        for internal_cls in ("DemandAgent", "FreshnessAgent", "TransferAgent", "MarkdownAgent", "ReplenishmentAgent"):
+            self.assertNotIn(internal_cls, md_light)
+
+        # Verify Admin sees AI Agent, Review Status, Priority, Store, and Search controls
+        self.assertEqual(len(at.selectbox(key="recs_action_type_filter").options), 6)
+        self.assertEqual(len(at.selectbox(key="recs_priority_filter").options), 4)
+        self.assertEqual(len(at.selectbox(key="recs_store_filter").options), 7)
+
+        # Filter by Transfer Agent + Priority + Store + Search query in Dark Mode
+        at.sidebar.toggle(key="theme_toggle_sidebar").set_value(True).run()
+        at.selectbox(key="recs_status_filter").set_value("All Statuses").run()
+        at.selectbox(key="recs_action_type_filter").set_value("🚚 Transfer Agent — Store Redistribution").run()
+        self.assertFalse(at.exception)
+        md_transfer = " ".join(str(m.value) for m in at.markdown)
+        self.assertIn("Transfer Agent", md_transfer)
+        self.assertIn(DARK_PALETTE.bg_card, md_transfer)
+
+        at.text_input(key="recs_search_query").set_value("Tomato").run()
+        self.assertFalse(at.exception)
+        self.assertIn("Tomato", " ".join(str(m.value) for m in at.markdown))
+
+        # 2. Store User view: Store filter dropdown must NOT appear, and only assigned store appears
+        at_store = _authenticated_apptest(app_path, username="mysuru_central")
+        at_store.sidebar.radio[0].set_value("AI Recommendations").run()
+        self.assertFalse(at_store.exception)
+        select_keys = {s.key for s in at_store.selectbox}
+        self.assertNotIn("recs_store_filter", select_keys)
+        self.assertNotIn("recs_refresh_btn", {b.key for b in at_store.button})
 
     def test_all_filters_never_render_buttons_for_approved_or_rejected_cards(self) -> None:
         import os
