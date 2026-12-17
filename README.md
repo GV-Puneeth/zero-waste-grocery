@@ -1,8 +1,10 @@
 # Zero-Waste Grocery
 
+![Zero-Waste Grocery Cover](zero-waste-grocery-cover.png)
+
 **Zero-Waste Grocery** is an AI-powered perishable inventory, demand forecasting, spoilage risk simulation, and human-supervised multi-agent decision-support platform designed for neighborhood grocery retail across **6 Mysuru stores** and **14 perishable SKUs** (`Dairy`, `Bakery`, and `Produce`).
 
-It combines **LightGBM quantile demand forecasting (`P10` / `P50` / `P90`)**, **FEFO (First-Expired, First-Out) Monte Carlo simulation**, **five specialized Google Gemini agents**, **deterministic Python safety validators**, and a **role-isolated dark SaaS Streamlit workspace** so store managers and administrators can reduce perishable food waste while preventing empty shelves.
+It combines **LightGBM quantile demand forecasting (`P10` / `P50` / `P90`)**, **FEFO (First-Expired, First-Out) Monte Carlo simulation**, **five specialized Google Gemini agents**, **deterministic Python safety validators**, and a **role-isolated Light & Dark SaaS Streamlit workspace** so store managers and administrators can reduce perishable food waste while preventing empty shelves.
 
 ---
 
@@ -136,12 +138,12 @@ zero-waste-grocery/
 ├── dashboard/
 │   ├── auth.py                   # RBAC login, 8h HMAC session tokens, rate limiting & registration UI
 │   ├── alerts.py                 # 4-category deduplicated observed-only alert engine
-│   ├── styles.py                 # Dark SaaS CSS design system, INR formatter & card components
-│   ├── charts.py                 # Dark-themed Plotly chart builders
+│   ├── styles.py                 # Light & Dark SaaS CSS design system, INR formatter & card components
+│   ├── charts.py                 # Theme-adaptive Plotly chart builders
 │   ├── layout.py                 # Role-aware sidebar navigation & store scope controls
 │   └── views.py                  # Renderers for all 7 dashboard pages
 ├── evaluation/                   # Offline forecast & business metric evaluators
-└── tests/                        # 58 automated unit, integration, RBAC, security & AppTest UI tests
+└── tests/                        # 62 automated unit, integration, RBAC, security & AppTest UI tests
 ```
 
 ---
@@ -213,7 +215,7 @@ Open `http://localhost:8501` in your browser:
 
 ## Running the Automated Test Suite
 
-Run all 58 unit, forecasting, Monte Carlo, agent validation, RBAC store-isolation, session-security, and Streamlit `AppTest` UI tests:
+Run all 62 unit, forecasting, Monte Carlo, agent validation, RBAC store-isolation, session-security, and Streamlit `AppTest` UI tests:
 
 ```bash
 pytest -v
