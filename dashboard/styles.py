@@ -402,11 +402,15 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             border-radius: 10px !important;
             padding: 8px 11px !important;
             margin: 0 !important;
-            transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+            transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
         }}
         section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {{
             background-color: var(--zw-bg-subtle) !important;
             border-color: var(--zw-border) !important;
+        }}
+        section[data-testid="stSidebar"] div[role="radiogroup"] > label:active {{
+            transform: scale(0.975) !important;
+            box-shadow: 0 0 0 3px var(--zw-green-soft) !important;
         }}
         section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {{
             background-color: var(--zw-green-soft) !important;
@@ -583,11 +587,15 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             background-color: transparent !important;
             border-radius: 8px !important;
             padding: 7px 14px !important;
-            transition: background-color 0.14s ease, color 0.14s ease !important;
+            transition: background-color 0.14s ease, color 0.14s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.14s ease !important;
         }}
         button[data-baseweb="tab"]:hover {{
             color: var(--zw-text-primary) !important;
             background-color: var(--zw-bg-subtle) !important;
+        }}
+        button[data-baseweb="tab"]:active {{
+            transform: scale(0.97) !important;
+            box-shadow: 0 0 0 3px var(--zw-green-soft) !important;
         }}
         button[data-baseweb="tab"][aria-selected="true"] {{
             color: var(--zw-green-text) !important;
@@ -600,9 +608,22 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             height: 2px !important;
         }}
 
-        /* Primary & Secondary Action Buttons — Uniform Height & Alignment */
+        /* Primary & Secondary Action Buttons — Uniform Height, Alignment & Tactile Click Animation */
+        @keyframes zw-click-pulse {{
+            0% {{
+                box-shadow: 0 0 0 0 var(--zw-green-soft);
+            }}
+            70% {{
+                box-shadow: 0 0 0 8px rgba(22, 163, 74, 0);
+            }}
+            100% {{
+                box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
+            }}
+        }}
         button[kind="primary"],
         button[data-testid="stBaseButton-primary"] {{
+            position: relative !important;
+            overflow: hidden !important;
             min-height: 2.55rem !important;
             display: inline-flex !important;
             align-items: center !important;
@@ -613,12 +634,20 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             font-weight: 700 !important;
             border-radius: 10px !important;
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08) !important;
-            transition: background-color 0.14s ease, transform 0.08s ease !important;
+            transition: background-color 0.14s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease !important;
         }}
         button[kind="primary"]:hover,
         button[data-testid="stBaseButton-primary"]:hover {{
             background-color: var(--zw-btn-primary-hover) !important;
             border-color: var(--zw-btn-primary-hover) !important;
+            transform: translateY(-1px) !important;
+            box-shadow: 0 4px 12px var(--zw-green-soft) !important;
+        }}
+        button[kind="primary"]:active,
+        button[data-testid="stBaseButton-primary"]:active {{
+            transform: scale(0.965) translateY(0) !important;
+            box-shadow: 0 0 0 4px var(--zw-green-soft) !important;
+            animation: zw-click-pulse 0.35s ease-out !important;
         }}
         button[kind="primary"] p,
         button[kind="primary"] span,
@@ -629,6 +658,8 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
         }}
         button[kind="secondary"],
         button[data-testid="stBaseButton-secondary"] {{
+            position: relative !important;
+            overflow: hidden !important;
             min-height: 2.55rem !important;
             display: inline-flex !important;
             align-items: center !important;
@@ -638,12 +669,40 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             color: var(--zw-text-primary) !important;
             font-weight: 600 !important;
             border-radius: 10px !important;
-            transition: background-color 0.14s ease, border-color 0.14s ease !important;
+            transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease !important;
         }}
         button[kind="secondary"]:hover,
         button[data-testid="stBaseButton-secondary"]:hover {{
             background-color: var(--zw-bg-subtle) !important;
             border-color: var(--zw-green) !important;
+            transform: translateY(-1px) !important;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08) !important;
+        }}
+        button[kind="secondary"]:active,
+        button[data-testid="stBaseButton-secondary"]:active {{
+            transform: scale(0.965) translateY(0) !important;
+            border-color: var(--zw-green) !important;
+            box-shadow: 0 0 0 4px var(--zw-green-soft) !important;
+            animation: zw-click-pulse 0.35s ease-out !important;
+        }}
+        @media (prefers-reduced-motion: reduce) {{
+            button[kind="primary"],
+            button[data-testid="stBaseButton-primary"],
+            button[kind="secondary"],
+            button[data-testid="stBaseButton-secondary"],
+            button[data-baseweb="tab"],
+            section[data-testid="stSidebar"] div[role="radiogroup"] > label {{
+                transition: none !important;
+                animation: none !important;
+            }}
+            button[kind="primary"]:hover,
+            button[kind="primary"]:active,
+            button[kind="secondary"]:hover,
+            button[kind="secondary"]:active,
+            button[data-baseweb="tab"]:active,
+            section[data-testid="stSidebar"] div[role="radiogroup"] > label:active {{
+                transform: none !important;
+            }}
         }}
         button[kind="secondary"] p,
         button[kind="secondary"] span,
