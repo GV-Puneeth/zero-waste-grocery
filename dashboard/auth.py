@@ -17,7 +17,7 @@ import streamlit as st
 
 from config.settings import Settings, get_settings
 from data.products import MYSURU_STORES
-from dashboard.styles import THEME_STATE_KEY, render_theme_switcher
+from dashboard.styles import THEME_STATE_KEY, get_brand_logo_html, render_theme_switcher
 from database.connection import DatabaseConnection
 from database.db import (
     authenticate_user_with_status,
@@ -385,15 +385,18 @@ def render_login_screen(db: DatabaseConnection, settings: Settings | str) -> Non
             st.markdown('<span id="zw-login-toggle-anchor"></span>', unsafe_allow_html=True)
             render_theme_switcher(location="login")
 
+        hero_logo_html = get_brand_logo_html(size=36)
         st.markdown(
-            f"""
-            <div class="zw-auth-hero">
-                <div class="zw-auth-hero-title">🥬 {safe_app}</div>
-                <div class="zw-auth-hero-sub">
-                    Keep shelves fresh, prevent food waste before expiry, and protect daily profit across Mysuru grocery stores.
-                </div>
-            </div>
-            """,
+            "\n".join(
+                [
+                    '<div class="zw-auth-hero">',
+                    f'<div class="zw-auth-hero-title"><span class="zw-brand-logo-wrap">{hero_logo_html}</span><span>{safe_app}</span></div>',
+                    '<div class="zw-auth-hero-sub">',
+                    "Keep shelves fresh, prevent food waste before expiry, and protect daily profit across Mysuru grocery stores.",
+                    "</div>",
+                    "</div>",
+                ]
+            ),
             unsafe_allow_html=True,
         )
 

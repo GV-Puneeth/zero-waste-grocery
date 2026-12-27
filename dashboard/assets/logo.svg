@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <defs>
+    <linearGradient id="zw_bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#16A34A"/>
+      <stop offset="60%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#065F46"/>
+    </linearGradient>
+    <linearGradient id="zw_leaf" x1="20" y1="14" x2="48" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="100%" stop-color="#A7F3D0"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#zw_bg)"/>
+  <rect x="4" y="4" width="56" height="56" rx="15" stroke="#6EE7B7" stroke-opacity="0.45" stroke-width="1.5"/>
+  <!-- Freshness leaf -->
+  <path d="M44.5 16.5C33.2 16.5 23.2 21.8 19.6 31.4C17.8 36.2 19.1 41.2 22.8 44.6C26.4 47.9 31.8 48.9 36.6 46.8C44.9 43.2 48.2 31.8 44.5 16.5Z" fill="url(#zw_leaf)" fill-opacity="0.22" stroke="#ECFDF5" stroke-width="2.4" stroke-linejoin="round"/>
+  <!-- Leaf vein + rising forecast spark -->
+  <path d="M21.5 46.5C25.5 39.5 31.5 32 41 22.5" stroke="#ECFDF5" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M26 39L32 34L35.5 36.5L42 27.5" stroke="#34D399" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="42" cy="27.5" r="2.6" fill="#ECFDF5"/>
+</svg>

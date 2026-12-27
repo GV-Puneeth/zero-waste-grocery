@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import html
+from pathlib import Path
 import streamlit as st
 
 from config.settings import Settings
 from dashboard.auth import SELECTED_STORE_STATE_KEY, UserSession, logout_user
-from dashboard.styles import get_active_theme, render_theme_switcher
+from dashboard.styles import get_active_theme, get_brand_logo_html, render_theme_switcher
+
+_PAGE_ICON_PATH = Path(__file__).resolve().parent / "assets" / "logo.svg"
 
 NAVIGATION_PAGES: tuple[str, ...] = (
     "Overview",
@@ -35,13 +38,16 @@ _NAV_ICONS: dict[str, str] = {
 
 
 def configure_page(app_name: str) -> None:
-    """Apply Streamlit page title, icon, and wide SaaS layout."""
+    """Apply Streamlit page title, custom project logo, and wide SaaS layout."""
+    page_icon = str(_PAGE_ICON_PATH) if _PAGE_ICON_PATH.exists() else "🥬"
     st.set_page_config(
         page_title=app_name,
-        page_icon="🥬",
+        page_icon=page_icon,
         layout="wide",
         initial_sidebar_state="expanded",
     )
+    if _PAGE_ICON_PATH.exists() and hasattr(st, "logo"):
+        st.logo(str(_PAGE_ICON_PATH), size="medium")
 
 
 def render_sidebar(
@@ -58,16 +64,19 @@ def render_sidebar(
     )
 
     with st.sidebar:
+        logo_html = get_brand_logo_html(size=36)
         st.markdown(
-            """
-            <div class="zw-sidebar-brand">
-                <div class="zw-sidebar-brand-icon">🥬</div>
-                <div>
-                    <div class="zw-sidebar-brand-title">Zero-Waste Grocery</div>
-                    <div class="zw-sidebar-brand-sub">Mysuru Retail Intelligence</div>
-                </div>
-            </div>
-            """,
+            "\n".join(
+                [
+                    '<div class="zw-sidebar-brand">',
+                    f'<div class="zw-sidebar-brand-icon">{logo_html}</div>',
+                    "<div>",
+                    '<div class="zw-sidebar-brand-title">Zero-Waste Grocery</div>',
+                    '<div class="zw-sidebar-brand-sub">Mysuru Retail Intelligence</div>',
+                    "</div>",
+                    "</div>",
+                ]
+            ),
             unsafe_allow_html=True,
         )
 

@@ -361,9 +361,10 @@ class RedesignedDashboardUITests(unittest.TestCase):
         at = AppTest.from_file(str(app_path), default_timeout=30).run()
         self.assertFalse(at.exception)
 
-        # 1. Verify compact branding card, green top border, leaf logo, unclipped header clearance, and distinct tabs
+        # 1. Verify compact branding card, green top border, custom SVG project logo, unclipped header clearance, and distinct tabs
         md_light = " ".join(str(m.value) for m in at.markdown)
-        self.assertIn("🥬 Zero-Waste Grocery", md_light)
+        self.assertIn("Zero-Waste Grocery", md_light)
+        self.assertIn("<svg", md_light)
         self.assertIn("zw-auth-hero", md_light)
         self.assertIn("zw-auth-divider", md_light)
         self.assertIn("padding-top: 2.35rem !important;", md_light)

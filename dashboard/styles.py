@@ -4,9 +4,33 @@ from __future__ import annotations
 
 import html
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import streamlit as st
+
+_LOGO_SVG_PATH = Path(__file__).resolve().parent / "assets" / "logo.svg"
+
+
+@lru_cache(maxsize=1)
+def get_brand_logo_svg() -> str:
+    """Load the project's custom inline SVG brand mark with safe fallback."""
+    if _LOGO_SVG_PATH.exists():
+        return _LOGO_SVG_PATH.read_text(encoding="utf-8").strip()
+    return "🥬"
+
+
+def get_brand_logo_html(size: int = 34) -> str:
+    """Return a sized inline SVG emblem for headings, cards, and navigation."""
+    svg = get_brand_logo_svg()
+    if not svg.startswith("<svg"):
+        return html.escape(svg)
+    return svg.replace(
+        'width="64" height="64"',
+        f'width="{int(size)}" height="{int(size)}" aria-hidden="true"',
+        1,
+    )
 
 THEME_STATE_KEY = "ui_theme_mode"
 DEFAULT_THEME_MODE = "light"
@@ -445,11 +469,13 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             gap: 6px;
             box-sizing: border-box;
             box-shadow: var(--zw-shadow-card) !important;
-            transition: box-shadow 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+            animation: zw-fade-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+            transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
         }}
         div[data-testid="stMetric"]:hover {{
             box-shadow: var(--zw-shadow-hover) !important;
             border-color: var(--zw-border-strong) !important;
+            transform: translateY(-2px);
         }}
         /* Subtle sustainability highlight on the primary savings KPI card (4th column) */
         div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(4) div[data-testid="stMetric"] {{
@@ -877,8 +903,26 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             display: flex !important;
             justify-content: flex-end !important;
         }}
+        .zw-brand-inline {{
+            display: inline-flex;
+            align-items: center;
+            gap: 11px;
+        }}
+        .zw-brand-logo-wrap {{
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            box-shadow: 0 3px 10px var(--zw-green-soft);
+            flex-shrink: 0;
+            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+        }}
+        .zw-brand-logo-wrap:hover {{
+            transform: scale(1.05) rotate(-2deg);
+            box-shadow: 0 6px 16px var(--zw-green-soft);
+        }}
         .zw-auth-hero {{
-            background-color: var(--zw-bg-card);
+            background: linear-gradient(135deg, var(--zw-bg-card) 0%, var(--zw-bg-elevated) 100%);
             border: 1px solid var(--zw-border);
             border-top: 4px solid var(--zw-green);
             border-radius: 14px;
@@ -886,12 +930,16 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             margin-top: 0.15rem;
             margin-bottom: 0.45rem;
             box-shadow: var(--zw-shadow-card);
+            animation: zw-fade-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
         }}
         .zw-auth-hero-title {{
+            display: flex;
+            align-items: center;
+            gap: 10px;
             font-size: 1.32rem;
             font-weight: 800;
             color: var(--zw-text-primary);
-            margin-bottom: 4px;
+            margin-bottom: 5px;
             letter-spacing: -0.02em;
             line-height: 1.25;
         }}
@@ -941,16 +989,18 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             border-bottom: 1px solid var(--zw-border);
         }}
         .zw-sidebar-brand-icon {{
-            width: 34px;
-            height: 34px;
-            border-radius: 9px;
-            background: var(--zw-green-soft);
-            border: 1px solid var(--zw-green);
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.1rem;
             flex-shrink: 0;
+            box-shadow: 0 3px 10px var(--zw-green-soft);
+            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+        }}
+        .zw-sidebar-brand:hover .zw-sidebar-brand-icon {{
+            transform: scale(1.06) rotate(-2deg);
         }}
         .zw-sidebar-brand-title {{
             font-size: 0.98rem;
@@ -995,13 +1045,14 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             line-height: 1.55;
         }}
         .zw-welcome-banner {{
-            background-color: var(--zw-bg-card);
+            background: linear-gradient(135deg, var(--zw-bg-card) 0%, var(--zw-bg-elevated) 100%);
             border: 1px solid var(--zw-border);
             border-left: 4px solid var(--zw-green);
             border-radius: var(--zw-radius-card);
             padding: 16px 22px;
             margin-bottom: 0.95rem;
             box-shadow: var(--zw-shadow-card);
+            animation: zw-fade-up 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
         }}
         .zw-welcome-grid {{
             display: flex;
@@ -1019,6 +1070,9 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             margin: 0 0 3px 0;
         }}
         .zw-welcome-title {{
+            display: flex;
+            align-items: center;
+            gap: 10px;
             font-size: 1.28rem;
             font-weight: 800;
             color: var(--zw-text-primary);
@@ -1560,6 +1614,7 @@ def render_welcome_banner(
     """Render a refined theme-adaptive SaaS store identity banner at the top of the workspace."""
     safe_store = html.escape(store_title)
     safe_date = html.escape(latest_date)
+    logo_html = get_brand_logo_html(size=32)
     role_badge = (
         f'<span class="zw-badge zw-badge-green">🛡️ {html.escape(role_label)}</span>'
         if role_label
@@ -1572,7 +1627,7 @@ def render_welcome_banner(
                 <div class="zw-welcome-grid">
                     <div>
                         <p class="zw-welcome-eyebrow">Perishables Operations &amp; Freshness Intelligence</p>
-                        <p class="zw-welcome-title">🥬 Zero-Waste Grocery — {safe_store}</p>
+                        <p class="zw-welcome-title"><span class="zw-brand-logo-wrap">{logo_html}</span><span>Zero-Waste Grocery — {safe_store}</span></p>
                         <p class="zw-welcome-sub">
                             Keep shelves fresh, prevent food waste before expiry, and protect daily store profit.
                         </p>
