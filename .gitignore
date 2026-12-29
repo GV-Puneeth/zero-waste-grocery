@@ -41,7 +41,10 @@ htmlcov/
 
 # Generated simulation datasets
 data/generated/
+backend/data/generated/
 
 # Generated forecasting artifacts
 forecasting/models/
 forecasting/generated/
+backend/forecasting/models/
+backend/forecasting/generated/

@@ -32,7 +32,7 @@ class SimulationConfig:
     end_date: date = date(2026, 11, 27)
     months: int = 24
     seed: int = 42
-    output_dir: Path = PROJECT_ROOT / "data" / "generated"
+    output_dir: Path = PROJECT_ROOT / "backend" / "data" / "generated"
 
     @property
     def start_date(self) -> date:
@@ -617,7 +617,7 @@ class RetailDataSimulator:
         return result
 
     def _write_csv_outputs(self, result: SimulationResult) -> dict[str, Path]:
-        """Save strictly separated observed and ground-truth CSV files under data/generated/."""
+        """Save strictly separated observed and ground-truth CSV files under backend/data/generated/."""
         base_dir = Path(self.config.output_dir)
         observed_dir = base_dir / "observed"
         ground_truth_dir = base_dir / "ground_truth"

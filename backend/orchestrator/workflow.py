@@ -73,7 +73,9 @@ class ZeroWasteOrchestrator:
         self.settings = settings or get_settings()
         db = repository.db if repository is not None else get_database(self.settings.database.sqlite_path)
         self.repository = repository or ZeroWasteRepository(db)
-        self.data_loader = data_loader or CSVDataLoader(self.settings.paths.project_root / "data" / "generated")
+        self.data_loader = data_loader or CSVDataLoader(
+            self.settings.paths.project_root / "backend" / "data" / "generated"
+        )
         self.forecast_pipeline = forecast_pipeline
         self.spoilage_scorer = spoilage_scorer or SpoilageScorer()
         if agents is not None:

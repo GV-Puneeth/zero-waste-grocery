@@ -100,7 +100,7 @@ def load_observed_inputs(
     if has_simulated_data(db):
         return load_observed_forecast_inputs(db)
 
-    source_dir = Path(csv_dir) if csv_dir is not None else (PROJECT_ROOT / "data" / "generated")
+    source_dir = Path(csv_dir) if csv_dir is not None else (PROJECT_ROOT / "backend" / "data" / "generated")
     loader = CSVDataLoader(source_dir)
     return {
         "stores": loader.load_stores(),

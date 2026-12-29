@@ -13,7 +13,7 @@ except ImportError:  # pragma: no cover - allows inspecting config without optio
     load_dotenv = None
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def _resolve_path(raw_value: str, base_dir: Path) -> Path:

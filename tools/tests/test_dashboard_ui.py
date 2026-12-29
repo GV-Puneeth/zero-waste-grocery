@@ -76,7 +76,7 @@ class RedesignedDashboardUITests(unittest.TestCase):
             ),
         )
 
-        app_path = Path(__file__).resolve().parent.parent / "app.py"
+        app_path = Path(__file__).resolve().parent.parent.parent / "app.py"
         at = _authenticated_apptest(app_path, username="admin")
         self.assertFalse(at.exception, f"Overview failed: {at.exception}")
 
@@ -172,7 +172,7 @@ class RedesignedDashboardUITests(unittest.TestCase):
                 first_id = str(pending_before.iloc[0]["recommendation_id"])
                 second_id = str(pending_before.iloc[1]["recommendation_id"])
 
-                app_path = Path(__file__).resolve().parent.parent / "app.py"
+                app_path = Path(__file__).resolve().parent.parent.parent / "app.py"
                 at = _authenticated_apptest(app_path, username="admin")
                 at.sidebar.radio[0].set_value("AI Recommendations").run()
                 self.assertFalse(at.exception)
@@ -295,7 +295,7 @@ class RedesignedDashboardUITests(unittest.TestCase):
             self.assertEqual(fig_dark.layout.font.color, DARK_PALETTE.text_primary)
 
     def test_theme_switcher_defaults_light_switches_dark_and_persists_across_7_pages_and_logout(self) -> None:
-        app_path = Path(__file__).resolve().parent.parent / "app.py"
+        app_path = Path(__file__).resolve().parent.parent.parent / "app.py"
 
         # 1. Unauthenticated new user lands in Light Mode by default
         at = AppTest.from_file(str(app_path), default_timeout=30).run()
@@ -357,7 +357,7 @@ class RedesignedDashboardUITests(unittest.TestCase):
         self.assertTrue(at.toggle(key="theme_toggle_login").value)
 
     def test_login_portal_compact_layout_preserves_form_inputs_and_demo_buttons_across_themes(self) -> None:
-        app_path = Path(__file__).resolve().parent.parent / "app.py"
+        app_path = Path(__file__).resolve().parent.parent.parent / "app.py"
         at = AppTest.from_file(str(app_path), default_timeout=30).run()
         self.assertFalse(at.exception)
 
@@ -407,7 +407,7 @@ class RedesignedDashboardUITests(unittest.TestCase):
         self.assertTrue(any("User Management" in str(opt) for opt in at.sidebar.radio[0].options))
 
     def test_overview_polish_kpi_icons_banner_alerts_and_sidebar_in_both_themes(self) -> None:
-        app_path = Path(__file__).resolve().parent.parent / "app.py"
+        app_path = Path(__file__).resolve().parent.parent.parent / "app.py"
         at = _authenticated_apptest(app_path, username="admin")
         self.assertFalse(at.exception)
 
@@ -443,7 +443,7 @@ class RedesignedDashboardUITests(unittest.TestCase):
         self.assertIn("Zero-Waste Grocery — Mysuru Central", " ".join(str(m.value) for m in at.markdown))
 
     def test_ai_recommendations_five_agent_identities_filters_search_and_governance_in_both_themes(self) -> None:
-        app_path = Path(__file__).resolve().parent.parent / "app.py"
+        app_path = Path(__file__).resolve().parent.parent.parent / "app.py"
 
         # 1. Admin view: all 5 AI agents, governance workflow bar, store/priority/search filters
         at = _authenticated_apptest(app_path, username="admin")
@@ -538,7 +538,7 @@ class RedesignedDashboardUITests(unittest.TestCase):
                     approval_status="PENDING",
                 )
 
-                app_path = Path(__file__).resolve().parent.parent / "app.py"
+                app_path = Path(__file__).resolve().parent.parent.parent / "app.py"
                 at = _authenticated_apptest(app_path, username="admin")
                 at.sidebar.radio[0].set_value("AI Recommendations").run()
                 self.assertFalse(at.exception)
@@ -616,7 +616,7 @@ class RedesignedDashboardUITests(unittest.TestCase):
                 ).iloc[0]
                 top_rec_id = str(top_rec["recommendation_id"])
 
-                app_path = Path(__file__).resolve().parent.parent / "app.py"
+                app_path = Path(__file__).resolve().parent.parent.parent / "app.py"
                 at = _authenticated_apptest(app_path, username="mysuru_central")
                 self.assertFalse(at.exception)
 

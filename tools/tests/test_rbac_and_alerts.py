@@ -72,7 +72,7 @@ class RBACAndAlertsTests(unittest.TestCase):
         reset_login_rate_limiter()
         self.settings = get_settings()
         self.db = DatabaseConnection(self.settings.database.sqlite_path)
-        self.app_path = Path(__file__).resolve().parent.parent / "app.py"
+        self.app_path = Path(__file__).resolve().parent.parent.parent / "app.py"
 
     def test_pbkdf2_password_hashing_and_user_provisioning(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -341,7 +341,7 @@ class RBACAndAlertsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _assert_observed_only(leaked_df)
 
-        dashboard_dir = Path(__file__).resolve().parent.parent / "dashboard"
+        dashboard_dir = Path(__file__).resolve().parent.parent.parent / "frontend" / "dashboard"
         for py_file in dashboard_dir.glob("*.py"):
             src = py_file.read_text(encoding="utf-8")
             self.assertNotIn("ground_truth_demand", src, f"GT table leaked in {py_file.name}")

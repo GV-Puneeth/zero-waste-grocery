@@ -19,6 +19,7 @@ storage/
 *.sqlite
 *.sqlite3
 data/generated/
+backend/data/generated/
 
 # Python caches & test artifacts
 __pycache__/

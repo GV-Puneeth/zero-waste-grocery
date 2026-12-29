@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import path_setup  # noqa: F401 - Registers frontend/, backend/, and tools/ on sys.path
+
 from config import configure_logging, get_settings
 from dashboard.views import render_dashboard
 from database import DatabaseConnection, initialize_database

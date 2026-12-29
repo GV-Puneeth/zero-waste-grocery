@@ -482,9 +482,9 @@ class Phase5AgentSystemTests(unittest.TestCase):
             "lot_outcomes_ground_truth",
             "load_ground_truth",
         )
-        project_root = Path(__file__).resolve().parent.parent
+        project_root = Path(__file__).resolve().parent.parent.parent
         for folder_name in ("agents", "orchestrator"):
-            for py_file in (project_root / folder_name).glob("*.py"):
+            for py_file in (project_root / "backend" / folder_name).glob("*.py"):
                 content = py_file.read_text(encoding="utf-8")
                 for tok in forbidden_tokens:
                     self.assertNotIn(tok, content, f"Forbidden token {tok!r} in {folder_name}/{py_file.name}")
@@ -501,7 +501,7 @@ class Phase5AgentSystemTests(unittest.TestCase):
         assert admin_rec is not None
         sess = build_user_session(admin_rec)
 
-        project_root = Path(__file__).resolve().parent.parent
+        project_root = Path(__file__).resolve().parent.parent.parent
         app_path = project_root / "app.py"
         at = AppTest.from_file(str(app_path), default_timeout=30)
         at.session_state[AUTH_SESSION_KEY] = {

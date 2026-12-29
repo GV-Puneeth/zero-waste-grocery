@@ -136,7 +136,7 @@ class ForecastingPipelineTests(unittest.TestCase):
             "lot_outcomes_ground_truth",
             "load_ground_truth",
         )
-        forecasting_dir = Path(__file__).resolve().parent.parent / "forecasting"
+        forecasting_dir = Path(__file__).resolve().parent.parent.parent / "backend" / "forecasting"
         for py_file in forecasting_dir.glob("*.py"):
             content = py_file.read_text(encoding="utf-8")
             for token in forbidden_tokens:
@@ -214,7 +214,7 @@ class ForecastingPipelineTests(unittest.TestCase):
         from dashboard.auth import AUTH_SESSION_KEY, build_user_session
         from database.db import get_active_user_by_username
 
-        project_root = Path(__file__).resolve().parent.parent
+        project_root = Path(__file__).resolve().parent.parent.parent
         app_path = project_root / "app.py"
         admin_rec = get_active_user_by_username(DatabaseConnection(self.db_path), "admin")
         assert admin_rec is not None
