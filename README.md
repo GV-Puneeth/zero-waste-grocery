@@ -85,72 +85,79 @@ It combines **LightGBM quantile demand forecasting (`P10` / `P50` / `P90`)**, **
 ```text
 zero-waste-grocery/
 ├── app.py                        # Streamlit application entrypoint
+├── path_setup.py                 # Registers frontend/, backend/, and tools/ on sys.path
+├── pytest.ini                    # Pytest pythonpath & tools/tests/ discovery config
 ├── Dockerfile                    # Non-root production container specification (Cloud Run ready)
 ├── .dockerignore                 # Excludes secrets, .venv, .git, local DBs, and caches from images
 ├── .env.example                  # Placeholder environment variable template
 ├── requirements.txt              # Pinned runtime and test dependencies
+├── zero-waste-grocery-cover.png  # Project cover banner (560x280)
 ├── .streamlit/
-│   └── config.toml               # Dark SaaS theme palette and local dev server settings
-├── config/
-│   ├── logging_config.py         # Structured logging setup
-│   └── settings.py               # Typed environment settings & production auth guards
-├── data/
-│   ├── products.py               # 6 Mysuru stores & 14 perishable SKU catalog definitions
-│   ├── schemas.py                # Canonical domain schemas
-│   ├── simulator.py              # 24-month retail & FEFO simulator (observed vs. ground-truth split)
-│   ├── loader.py                 # CSV/SQLite ingestion interfaces
-│   ├── preprocessor.py           # Telemetry cleaning routines
-│   └── features.py               # Domain feature helpers
-├── forecasting/
-│   ├── preprocessing.py          # Chronological train/val/test split & censoring flags
-│   ├── features.py               # Lag, rolling, calendar, weather & promo feature engineering
-│   ├── model.py                  # LightGBM quantile booster wrapper (P10 / P50 / P90)
-│   ├── train.py                  # CLI & programmatic model training + evaluation persistence
-│   ├── predict.py                # CLI & programmatic 7-day recursive quantile inference
-│   ├── evaluation.py             # MAE, RMSE, WMAPE, Pinball Loss & interval coverage metrics
-│   └── pipeline.py               # End-to-end ForecastPipeline wrapper
-├── risk_engine/
-│   ├── distributions.py          # Calibrated P10/P50/P90 stochastic demand sampler
-│   ├── inventory_simulator.py    # Daily FEFO lot consumption & spoilage simulator
-│   ├── replenishment_policy.py   # Cycle- and shelf-life-aware replenishment schedule builder
-│   ├── monte_carlo.py            # Vectorized/paired Monte Carlo simulation runner
-│   ├── risk_classifier.py        # GREEN / YELLOW / ORANGE / RED risk tier classification
-│   └── pipeline.py               # CLI & programmatic paired scenario comparison pipeline
-├── agents/
-│   ├── gemini_client.py          # Resilient google-genai wrapper with key redaction & retries
-│   ├── prompts.py                # System instructions for the 5 specialized agents
-│   ├── schemas.py                # Pydantic structured-output schemas
-│   ├── validators.py             # Deterministic calculators & cross-agent batch conservation
-│   ├── context_builder.py        # Observed-only SQLite context builder
-│   ├── demand_agent.py           # DemandAgent implementation
-│   ├── freshness_agent.py        # FreshnessAgent implementation
-│   ├── transfer_agent.py         # TransferAgent implementation
-│   ├── markdown_agent.py         # MarkdownAgent implementation
-│   └── replenishment_agent.py    # ReplenishmentAgent implementation
-├── orchestrator/
-│   ├── state.py                  # Workflow state & run summary dataclasses
-│   └── workflow.py               # CLI & programmatic 5-agent ZeroWasteOrchestrator
-├── database/
-│   ├── connection.py             # SQLite connection manager (read-only query_only & FUSE fallback)
-│   ├── schema.py                 # Idempotent DDL, migrations, PBKDF2 hashing & user bootstrap
-│   ├── db.py                     # Store-scoped SQLite queries, registration & approval persistence
-│   └── repository.py             # Agent recommendation repository
-├── dashboard/
-│   ├── auth.py                   # RBAC login, 8h HMAC session tokens, rate limiting & registration UI
-│   ├── alerts.py                 # 4-category deduplicated observed-only alert engine
-│   ├── styles.py                 # Light & Dark SaaS CSS design system, INR formatter & card components
-│   ├── charts.py                 # Theme-adaptive Plotly chart builders
-│   ├── layout.py                 # Role-aware sidebar navigation & store scope controls
-│   └── views.py                  # Renderers for all 7 dashboard pages
-├── evaluation/                   # Offline forecast & business metric evaluators
-└── tests/                        # 62 automated unit, integration, RBAC, security & AppTest UI tests
+│   └── config.toml               # Light SaaS theme palette and local dev server settings
+├── frontend/
+│   └── dashboard/
+│       ├── assets/logo.svg       # Custom emerald leaf & forecast spark brand logo
+│       ├── auth.py               # RBAC login, 8h HMAC session tokens, rate limiting & registration UI
+│       ├── alerts.py             # 4-category deduplicated observed-only alert engine
+│       ├── styles.py             # Light & Dark SaaS CSS design system, animations & card components
+│       ├── charts.py             # Theme-adaptive Plotly chart builders
+│       ├── layout.py             # Role-aware sidebar navigation & store scope controls
+│       └── views.py              # Renderers for all 7 dashboard pages
+├── backend/
+│   ├── config/
+│   │   ├── logging_config.py     # Structured logging setup
+│   │   └── settings.py           # Typed environment settings & production auth guards
+│   ├── data/
+│   │   ├── products.py           # 6 Mysuru stores & 14 perishable SKU catalog definitions
+│   │   ├── schemas.py            # Canonical domain schemas
+│   │   ├── simulator.py          # 24-month retail & FEFO simulator (observed vs. ground-truth split)
+│   │   ├── loader.py             # CSV/SQLite ingestion interfaces
+│   │   ├── preprocessor.py       # Telemetry cleaning routines
+│   │   └── features.py           # Domain feature helpers
+│   ├── forecasting/
+│   │   ├── preprocessing.py      # Chronological train/val/test split & censoring flags
+│   │   ├── features.py           # Lag, rolling, calendar, weather & promo feature engineering
+│   │   ├── model.py              # LightGBM quantile booster wrapper (P10 / P50 / P90)
+│   │   ├── train.py              # CLI & programmatic model training + evaluation persistence
+│   │   ├── predict.py            # CLI & programmatic 7-day recursive quantile inference
+│   │   ├── evaluation.py         # MAE, RMSE, WMAPE, Pinball Loss & interval coverage metrics
+│   │   └── pipeline.py           # End-to-end ForecastPipeline wrapper
+│   ├── risk_engine/
+│   │   ├── distributions.py      # Calibrated P10/P50/P90 stochastic demand sampler
+│   │   ├── inventory_simulator.py # Daily FEFO lot consumption & spoilage simulator
+│   │   ├── replenishment_policy.py # Cycle- and shelf-life-aware replenishment schedule builder
+│   │   ├── monte_carlo.py        # Vectorized/paired Monte Carlo simulation runner
+│   │   ├── risk_classifier.py    # GREEN / YELLOW / ORANGE / RED risk tier classification
+│   │   └── pipeline.py           # CLI & programmatic paired scenario comparison pipeline
+│   ├── agents/
+│   │   ├── gemini_client.py      # Resilient google-genai wrapper with key redaction & retries
+│   │   ├── prompts.py            # System instructions for the 5 specialized agents
+│   │   ├── schemas.py            # Pydantic structured-output schemas
+│   │   ├── validators.py         # Deterministic calculators & cross-agent batch conservation
+│   │   ├── context_builder.py    # Observed-only SQLite context builder
+│   │   ├── demand_agent.py       # DemandAgent implementation
+│   │   ├── freshness_agent.py    # FreshnessAgent implementation
+│   │   ├── transfer_agent.py     # TransferAgent implementation
+│   │   ├── markdown_agent.py     # MarkdownAgent implementation
+│   │   └── replenishment_agent.py # ReplenishmentAgent implementation
+│   ├── orchestrator/
+│   │   ├── state.py              # Workflow state & run summary dataclasses
+│   │   └── workflow.py           # CLI & programmatic 5-agent ZeroWasteOrchestrator
+│   └── database/
+│       ├── connection.py         # SQLite connection manager (read-only query_only & FUSE fallback)
+│       ├── schema.py             # Idempotent DDL, migrations, PBKDF2 hashing & user bootstrap
+│       ├── db.py                 # Store-scoped SQLite queries, registration & approval persistence
+│       └── repository.py         # Agent recommendation repository
+└── tools/
+    ├── evaluation/               # Offline forecast & business metric evaluators
+    └── tests/                    # 62 automated unit, integration, RBAC, security & AppTest UI tests
 ```
 
 ---
 
 ## Fresh-Clone Installation & Pipeline Initialization
 
-Because runtime SQLite databases (`storage/`) and generated datasets (`data/generated/`) are excluded from Git, follow these steps on a fresh clone to initialize the full pipeline locally:
+Because runtime SQLite databases (`storage/`) and generated datasets (`backend/data/generated/`) are excluded from Git, follow these steps on a fresh clone to initialize the full pipeline locally:
 
 ### 1. Clone & Install Dependencies
 
@@ -186,19 +193,19 @@ Run the 5 pipeline modules in sequence from the repository root:
 
 ```bash
 # 1. Generate 24 months of Mysuru retail telemetry (6 stores, 14 SKUs) into SQLite & CSV
-python -m data.simulator
+python -m backend.data.simulator
 
 # 2. Train LightGBM quantile forecaster (P10 / P50 / P90) and persist evaluation metrics
-python -m forecasting.train
+python -m backend.forecasting.train
 
 # 3. Generate 7-day probabilistic demand forecasts across all 84 store-SKU pairs
-python -m forecasting.predict
+python -m backend.forecasting.predict
 
 # 4. Run 1,000-simulation FEFO Monte Carlo scenario comparison (Without vs. Policy Restocking)
-python -m risk_engine.pipeline
+python -m backend.risk_engine.pipeline
 
 # 5. Execute the 5-Agent Gemini advisory & deterministic batch-conservation workflow
-python -m orchestrator.workflow
+python -m backend.orchestrator.workflow
 ```
 
 ### 4. Launch the Application Locally
