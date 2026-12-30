@@ -1,0 +1,25 @@
+{
+  "pythonVersion": "3.12",
+  "venvPath": ".",
+  "venv": ".venv",
+  "extraPaths": [
+    ".",
+    "frontend",
+    "backend",
+    "tools"
+  ],
+  "include": [
+    "app.py",
+    "path_setup.py",
+    "frontend",
+    "backend",
+    "tools"
+  ],
+  "exclude": [
+    "**/__pycache__",
+    ".venv",
+    "storage",
+    "backend/data/generated"
+  ],
+  "reportMissingImports": "warning"
+}

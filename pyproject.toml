@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zero-waste-grocery"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.setuptools]
+py-modules = ["path_setup"]
+
+[tool.setuptools.packages.find]
+where = ["frontend", "backend", "tools"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+venvPath = "."
+venv = ".venv"
+extraPaths = [".", "frontend", "backend", "tools"]
+include = ["app.py", "path_setup.py", "frontend", "backend", "tools"]
+exclude = ["**/__pycache__", ".venv", "storage", "backend/data/generated"]
