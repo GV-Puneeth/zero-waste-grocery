@@ -35,17 +35,11 @@ class FreshnessAgent(BaseAgent):
 
         scope_store = context.store_id or net.scope_store_id
 
-        # Build daily P50 forecast vector per (store_id, sku_id)
-        p50_series_map: dict[tuple[str, str], list[float]] = {}
-        if not net.forecasts_df.empty:
-            sorted_fc = net.forecasts_df.sort_values(["store_id", "sku_id", "forecast_date"])
-            for (st_id, sk_id), grp in sorted_fc.groupby(["store_id", "sku_id"], sort=False):
-                p50_series_map[(str(st_id), str(sk_id))] = [float(x) for x in grp["p50_demand"].tolist()]
-
-        spoilage_prob_map: dict[tuple[str, str], float] = {}
-        if not net.policy_risk_df.empty:
-            for r in net.policy_risk_df.itertuples(index=False):
-                spoilage_prob_map[(str(r.store_id), str(r.sku_id))] = float(r.spoilage_probability)
+        # Reuse pre-indexed O(1) forecast & risk lookups from NetworkAgentContext
+        p50_series_map = net._p50_series_map
+        spoilage_prob_map = {
+            k: float(v["spoilage_probability"]) for k, v in net._policy_risk_map.items()
+        }
 
         # Evaluate ALL network lots in FEFO order so Transfer/Markdown get complete triage metadata
         lots_sorted = net.active_lots_df.sort_values(["store_id", "sku_id", "expiry_date", "batch_id"])

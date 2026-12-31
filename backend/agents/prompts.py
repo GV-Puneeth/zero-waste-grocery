@@ -94,8 +94,8 @@ def build_candidates_prompt(
     }
     return (
         f"Review the following {len(candidates)} pre-validated operational candidates for {agent_title} "
-        f"as of {as_of_date.isoformat()}. For each item, return an entry in `items` with the exact "
-        "`candidate_id`, a crisp operator `summary`, a grounded `rationale` referencing the specific "
-        "numbers provided, `confidence` in [0, 1], `priority_label`, and `driver_tags`.\n\n"
-        + json.dumps(payload, indent=2)
+        f"as of {as_of_date.isoformat()}. Return an `items` entry per candidate using exact "
+        "`candidate_id`, crisp operator `summary`, grounded `rationale` referencing provided numbers, "
+        "`confidence` in [0,1], `priority_label`, and `driver_tags`.\n"
+        + json.dumps(payload, separators=(",", ":"))
     )

@@ -35,29 +35,21 @@ class TransferAgent(BaseAgent):
 
         scope_store = context.store_id or net.scope_store_id
 
-        # Daily P50 forecasts per (store_id, sku_id)
-        p50_map: dict[tuple[str, str], list[float]] = {}
-        sorted_fc = net.forecasts_df.sort_values(["store_id", "sku_id", "forecast_date"])
-        for (st_id, sk_id), grp in sorted_fc.groupby(["store_id", "sku_id"], sort=False):
-            p50_map[(str(st_id), str(sk_id))] = [float(x) for x in grp["p50_demand"].tolist()]
-
-        # Current active stock per (store_id, sku_id)
-        stock_by_pair: dict[tuple[str, str], float] = {
-            (str(st), str(sk)): float(qty)
-            for (st, sk), qty in net.active_lots_df.groupby(["store_id", "sku_id"])["observed_remaining_qty"].sum().items()
+        # Reuse pre-indexed O(1) lookups from NetworkAgentContext
+        p50_map = net._p50_series_map
+        stock_by_pair = dict(net._active_stock_by_pair)
+        unmet_map = {
+            k: float(v["expected_unmet_demand"]) for k, v in net._policy_risk_map.items()
         }
 
-        # Policy unmet demand lookup
-        unmet_map: dict[tuple[str, str], float] = {}
-        if not net.policy_risk_df.empty:
-            for r in net.policy_risk_df.itertuples(index=False):
-                unmet_map[(str(r.store_id), str(r.sku_id))] = float(r.expected_unmet_demand)
-
-        all_store_ids = sorted(net.stores_df["store_id"].astype(str).unique().tolist())
+        all_store_ids = sorted(net._store_name_map.keys()) if net._store_name_map else sorted(
+            net.stores_df["store_id"].astype(str).unique().tolist()
+        )
         lots_sorted = net.active_lots_df.sort_values(["sku_id", "expiry_date", "batch_id"])
 
         candidates: list[dict[str, Any]] = []
         used_batch_qty: dict[str, float] = {}
+        used_by_store_sku: dict[tuple[str, str], float] = {}
         filled_receiver_need: dict[tuple[str, str], float] = {}
 
         for sku_id, sku_lots in lots_sorted.groupby("sku_id", sort=False):
@@ -81,17 +73,12 @@ class TransferAgent(BaseAgent):
                 if days_to_exp < 2:
                     continue
 
-                # Determine donor transferable surplus:
-                # Donor keeps at least 1.15 days of its own P50 demand protected locally,
-                # or offers FEFO-projected unsold units before expiry.
+                # Determine donor transferable surplus using O(1) tracked outbound balance
                 donor_daily = p50_map.get((donor_store, sku_str), [0.0] * 7)
                 donor_day1_p50 = donor_daily[0] if donor_daily else 0.0
                 donor_remaining_total = (
                     stock_by_pair.get((donor_store, sku_str), 0.0)
-                    - sum(
-                        used_batch_qty.get(str(r.batch_id), 0.0)
-                        for r in sku_lots[sku_lots["store_id"] == donor_store].itertuples(index=False)
-                    )
+                    - used_by_store_sku.get((donor_store, sku_str), 0.0)
                 )
                 rebalance_surplus = max(0.0, donor_remaining_total - donor_day1_p50 * 1.15)
 
@@ -155,6 +142,7 @@ class TransferAgent(BaseAgent):
                 if best_match is not None:
                     params, tf_qty, net_rec, recv_store = best_match
                     used_batch_qty[batch_id] = used_batch_qty.get(batch_id, 0.0) + tf_qty
+                    used_by_store_sku[(donor_store, sku_str)] = used_by_store_sku.get((donor_store, sku_str), 0.0) + tf_qty
                     filled_receiver_need[(recv_store, sku_str)] = filled_receiver_need.get((recv_store, sku_str), 0.0) + tf_qty
                     candidates.append(
                         {

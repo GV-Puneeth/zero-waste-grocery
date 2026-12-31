@@ -523,6 +523,58 @@ class Phase5AgentSystemTests(unittest.TestCase):
         self.assertGreaterEqual(len(at.metric), 6)
         self.assertGreaterEqual(len(at.dataframe), 1)
 
+    def test_agent_optimizations_cache_compact_prompts_and_indexed_context(self) -> None:
+        settings = get_settings()
+        db = DatabaseConnection(settings.database.sqlite_path)
+        net = build_network_agent_context(db, run_id="test_opt_context")
+
+        # 1. Verify O(1) pre-indexed context lookups stay exact vs raw DataFrames
+        self.assertEqual(len(net._store_name_map), len(net.stores_df))
+        self.assertEqual(len(net._product_map), len(net.products_df))
+        self.assertEqual(net.store_name("STR-01"), "Mysuru Central")
+        self.assertEqual(net.product_row("SKU-001")["name"], "Milk")
+        self.assertEqual(len(net.forecast_series("STR-01", "SKU-001", "p50")), 7)
+
+        # 2. Verify GeminiClient response caching prevents redundant transport calls on identical prompts
+        transport_calls = 0
+
+        def _counting_transport(
+            prompt: str,
+            system_instruction: str | None,
+            temperature: float,
+            response_schema: Any | None,
+        ) -> str:
+            nonlocal transport_calls
+            transport_calls += 1
+            return _mock_gemini_transport(prompt, system_instruction, temperature, response_schema)
+
+        cached_client = GeminiClient(
+            GeminiConfig(api_key="DUMMY_TEST_KEY", model=settings.gemini.model, temperature=0.2),
+            transport=_counting_transport,
+            enable_cache=True,
+        )
+        ctx = AgentContext(store_id="STR-01", as_of_date=net.as_of_date, network_context=net)
+        agent = DemandAgent(cached_client, max_recommendations=4)
+
+        recs_first = agent.run(ctx)
+        recs_second = agent.run(ctx)
+        self.assertEqual(len(recs_first), len(recs_second))
+        self.assertGreater(len(recs_first), 0)
+        self.assertEqual(transport_calls, 1)
+        self.assertEqual(cached_client.call_stats["requests"], 1)
+        self.assertEqual(cached_client.call_stats["cache_hits"], 1)
+        self.assertEqual(cached_client.call_stats["fallbacks"], 0)
+
+        # 3. Verify compact prompt serialization avoids multi-space indentation bloat
+        from agents.prompts import build_candidates_prompt
+
+        compact_prompt = build_candidates_prompt(
+            "Demand Intelligence Agent",
+            net.as_of_date,
+            [{"candidate_id": "DEM:STR-01:SKU-001", "p50": 42.0}],
+        )
+        self.assertNotIn("\n    ", compact_prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

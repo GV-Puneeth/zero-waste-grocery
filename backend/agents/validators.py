@@ -487,24 +487,35 @@ def build_validated_recommendation(
     extra_id_key: str = "",
 ) -> AgentRecommendation:
     """Validate entity existence, override any LLM numbers with Python calculations, and enforce PENDING status."""
-    valid_stores = set(net_ctx.stores_df["store_id"].astype(str))
-    valid_skus = set(net_ctx.products_df["sku_id"].astype(str))
+    valid_stores = set(net_ctx._store_name_map.keys()) if net_ctx._store_name_map else set(
+        net_ctx.stores_df["store_id"].astype(str)
+    )
+    valid_skus = set(net_ctx._product_map.keys()) if net_ctx._product_map else set(
+        net_ctx.products_df["sku_id"].astype(str)
+    )
     if store_id not in valid_stores:
         raise ValueError(f"Invalid store_id {store_id!r} in {role.value} recommendation.")
     if sku_id not in valid_skus:
         raise ValueError(f"Invalid sku_id {sku_id!r} in {role.value} recommendation.")
 
     if batch_id != "ALL":
-        lot_match = net_ctx.active_lots_df[
-            (net_ctx.active_lots_df["batch_id"] == batch_id)
-            & (net_ctx.active_lots_df["store_id"] == store_id)
-            & (net_ctx.active_lots_df["sku_id"] == sku_id)
-        ]
-        if lot_match.empty:
-            raise ValueError(
-                f"Batch {batch_id!r} not found in active observed lots for ({store_id}, {sku_id})."
-            )
-        obs_qty = float(lot_match.iloc[0]["observed_remaining_qty"])
+        if net_ctx._batch_lot_lookup:
+            obs_qty = net_ctx._batch_lot_lookup.get((batch_id, store_id, sku_id))
+            if obs_qty is None:
+                raise ValueError(
+                    f"Batch {batch_id!r} not found in active observed lots for ({store_id}, {sku_id})."
+                )
+        else:
+            lot_match = net_ctx.active_lots_df[
+                (net_ctx.active_lots_df["batch_id"] == batch_id)
+                & (net_ctx.active_lots_df["store_id"] == store_id)
+                & (net_ctx.active_lots_df["sku_id"] == sku_id)
+            ]
+            if lot_match.empty:
+                raise ValueError(
+                    f"Batch {batch_id!r} not found in active observed lots for ({store_id}, {sku_id})."
+                )
+            obs_qty = float(lot_match.iloc[0]["observed_remaining_qty"])
         if obs_qty <= 0:
             raise ValueError(f"Batch {batch_id!r} has non-positive observed quantity ({obs_qty}).")
 

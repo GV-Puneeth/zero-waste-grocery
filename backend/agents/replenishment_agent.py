@@ -43,10 +43,9 @@ class ReplenishmentAgent(BaseAgent):
         if pol_df.empty:
             return []
 
-        no_repl_prob_map: dict[tuple[str, str], float] = {}
-        if not net.no_repl_risk_df.empty:
-            for r in net.no_repl_risk_df.itertuples(index=False):
-                no_repl_prob_map[(str(r.store_id), str(r.sku_id))] = float(r.stockout_probability)
+        no_repl_prob_map = {
+            k: float(v["stockout_probability"]) for k, v in net._no_repl_risk_map.items()
+        }
 
         store_bias_map: dict[str, float] = {
             str(r.store_id): float(getattr(r, "reorder_bias", 1.0))
@@ -66,18 +65,17 @@ class ReplenishmentAgent(BaseAgent):
                 exp_dt = exp_val if isinstance(exp_val, date) else pd.to_datetime(exp_val).date()
                 lots_by_pair.setdefault((str(lot.store_id), str(lot.sku_id)), []).append((exp_dt, rem_after_tf))
 
-        fc_sorted = net.forecasts_df.sort_values(["store_id", "sku_id", "forecast_date"])
-        fc_map: dict[tuple[str, str], pd.DataFrame] = {
-            (str(st), str(sk)): grp for (st, sk), grp in fc_sorted.groupby(["store_id", "sku_id"], sort=False)
-        }
+        p50_map = net._p50_series_map
+        p90_map = net._p90_series_map
 
         candidates: list[dict[str, Any]] = []
         for row in pol_df.itertuples(index=False):
             store_id = str(row.store_id)
             sku_id = str(row.sku_id)
-            pair_fc = fc_map.get((store_id, sku_id))
-            if pair_fc is None or pair_fc.empty:
+            p50_vals = p50_map.get((store_id, sku_id))
+            if not p50_vals:
                 continue
+            p90_vals = p90_map.get((store_id, sku_id), p50_vals)
 
             prod = net.product_row(sku_id)
             shelf_life = int(prod["shelf_life_days"])
@@ -92,9 +90,9 @@ class ReplenishmentAgent(BaseAgent):
             expiring_in_cycle = float(sum(q for exp_d, q in pair_lots if exp_d <= cycle_cutoff))
             inbound_tf = float(net.inbound_transfer_by_store_sku.get((store_id, sku_id), 0.0))
 
-            cycle_slice = pair_fc.head(max(1, min(len(pair_fc), cycle_days)))
-            cycle_p50 = float(cycle_slice["p50_demand"].sum())
-            daily_p90_avg = float(pair_fc["p90_demand"].mean())
+            n_slice = max(1, min(len(p50_vals), cycle_days))
+            cycle_p50 = float(sum(p50_vals[:n_slice]))
+            daily_p90_avg = float(sum(p90_vals) / max(1, len(p90_vals)))
 
             demand_posture = net.demand_signals.get((store_id, sku_id), {}).get("posture", "BALANCED_BUFFER")
             no_so_prob = no_repl_prob_map.get((store_id, sku_id), float(row.stockout_probability))

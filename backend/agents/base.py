@@ -149,7 +149,12 @@ class BaseAgent(ABC):
                 response_schema=GeminiAgentBatchResponse,
                 system_instruction=self.system_prompt,
             )
-            return {item.candidate_id: item for item in parsed.items}
+            valid_ids = {str(c.get("candidate_id", "")) for c in prompt_candidates}
+            return {
+                item.candidate_id: item
+                for item in parsed.items
+                if item.candidate_id in valid_ids
+            }
         except GeminiClientError:
             return {}
         except Exception as exc:
