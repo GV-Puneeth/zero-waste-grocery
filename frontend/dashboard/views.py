@@ -33,6 +33,9 @@ from dashboard.charts import (
     build_agent_role_breakdown_chart,
     build_approval_status_chart,
     build_category_performance_chart,
+    build_daily_sales_chart,
+    build_expiry_timeline_chart,
+    build_financial_risk_chart,
     build_product_forecast_chart,
     build_risk_distribution_chart,
     build_scenario_comparison_chart,
@@ -59,13 +62,17 @@ from dashboard.styles import (
     render_agent_roster_strip,
     render_alert_card,
     render_alert_summary_strip,
+    render_benchmark_strip,
     render_comparison_card,
     render_decision_recorded_bar,
     render_empty_state,
+    render_fefo_batch_card,
     render_governance_workflow_banner,
     render_info_notice,
+    render_legend_strip,
     render_priority_card,
     render_recommendation_card,
+    render_risk_tier_strip,
     render_section_header,
     render_trend_card,
     render_user_registration_card,
@@ -498,14 +505,19 @@ def _render_demand_and_stock(
     authorized_store_id: str | None,
 ) -> None:
     """Plain-language customer demand trends, current stock vs. demand, and 7-day forecast."""
-    st.subheader("Customer Demand & Shelf Stock")
-    st.caption("See which items shoppers are buying more of, and check if current shelf stock covers the next 7 days.")
+    render_section_header(
+        "Customer Demand & Shelf Stock",
+        "LightGBM 7-day quantile forecasts (P10 / P50 / P90) compared against live shelf inventory and recent sales trends.",
+    )
 
     latest_run = load_latest_forecast_run(db)
     scoped_fc = load_latest_forecasts_df(db, store_id=authorized_store_id)
 
     if scoped_fc.empty:
-        st.warning("7-day customer demand forecast is not ready yet.")
+        render_empty_state(
+            "7-day customer demand forecast is not ready yet",
+            "Run the quantile forecasting pipeline to generate SKU-level P10/P50/P90 demand curves.",
+        )
         if user.is_admin and st.button("Generate 7-Day Demand Forecast", type="primary"):
             with st.spinner("Preparing 7-day demand forecast..."):
                 out = train_quantile_forecaster(db_path=db.db_path)
@@ -531,8 +543,42 @@ def _render_demand_and_stock(
         else pd.DataFrame(columns=["sku_id", "current_stock"])
     )
 
+    products_df = snapshot["products_df"]
+    categories = ["All Categories"] + sorted(products_df["category"].unique().tolist())
+
+    f1, f2 = st.columns(2)
+    with f1:
+        selected_cat = st.selectbox(
+            "Product Category",
+            options=categories,
+            index=0,
+            key="demand_category_filter",
+        )
+    filtered_products_df = (
+        products_df[products_df["category"] == selected_cat]
+        if selected_cat != "All Categories"
+        else products_df
+    )
+    sku_options: dict[str, str | None] = {
+        ("All 14 Products" if selected_cat == "All Categories" else f"All {selected_cat} Products"): None
+    }
+    for _, row in filtered_products_df.iterrows():
+        sku_options[str(row["name"])] = str(row["sku_id"])
+    with f2:
+        selected_sku_label = st.selectbox(
+            "Choose Product",
+            options=list(sku_options.keys()),
+            index=0,
+            key="demand_product_filter",
+        )
+    selected_sku_id = sku_options[selected_sku_label]
+
+    view_fc = scoped_fc[scoped_fc["category"] == selected_cat] if selected_cat != "All Categories" else scoped_fc
+    if selected_sku_id:
+        view_fc = view_fc[view_fc["sku_id"] == selected_sku_id]
+
     prod_fc = (
-        scoped_fc.groupby(["sku_id", "product_name", "category"], as_index=False)[
+        view_fc.groupby(["sku_id", "product_name", "category"], as_index=False)[
             ["p10_demand", "p50_demand", "p90_demand"]
         ]
         .sum()
@@ -548,25 +594,66 @@ def _render_demand_and_stock(
         / merged["recent_7d_equiv"].clip(lower=1.0)
         * 100.0
     )
+    merged["avg_daily_demand"] = (merged["expected_7d_demand"] / 7.0).clip(lower=0.1)
+    merged["shelf_cover_days"] = merged["current_stock"] / merged["avg_daily_demand"]
 
     rising_df = merged[merged["pct_change"] >= 8.0].sort_values("pct_change", ascending=False)
     slowing_df = merged[merged["pct_change"] <= -8.0].sort_values("pct_change", ascending=True)
 
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Expected Sales (Next 7d)", f"{merged['expected_7d_demand'].sum():,.0f} units")
-    c2.metric("Current Stock on Shelf", f"{merged['current_stock'].sum():,.0f} units")
-    c3.metric("Demand Changes", f"{len(rising_df)} rising • {len(slowing_df)} slowing")
+    p10_sum = float(merged["p10_demand"].sum()) if not merged.empty else 0.0
+    p50_sum = float(merged["expected_7d_demand"].sum()) if not merged.empty else 0.0
+    p90_sum = float(merged["p90_demand"].sum()) if not merged.empty else 0.0
+    stock_sum = float(merged["current_stock"].sum()) if not merged.empty else 0.0
+    avg_cover_days = (stock_sum / max(p50_sum / 7.0, 0.1)) if p50_sum > 0 else 0.0
 
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric(
+        "Expected Sales (Next 7d)",
+        f"{p50_sum:,.0f} units",
+        delta=f"P10–P90 band: {p10_sum:,.0f}–{p90_sum:,.0f} u",
+        delta_color="off",
+    )
+    k2.metric(
+        "Current Stock on Shelf",
+        f"{stock_sum:,.0f} units",
+        delta=f"{avg_cover_days:.1f} days avg shelf cover",
+        delta_color="normal" if avg_cover_days >= 2.0 else "inverse",
+    )
+    k3.metric(
+        "Demand Changes",
+        f"{len(rising_df)} rising • {len(slowing_df)} slowing",
+        delta="±8% vs. 14d trailing sales",
+        delta_color="off",
+    )
+    if latest_run is not None:
+        k4.metric(
+            "Forecast Accuracy (WAPE)",
+            f"{latest_run['wmape'] * 100:.1f}%",
+            delta=f"{latest_run['coverage_80pct'] * 100:.0f}% inside P10–P90 band",
+            delta_color="normal",
+        )
+    else:
+        k4.metric(
+            "Active Forecast SKUs",
+            f"{len(merged)}",
+            delta="7-day quantile horizon",
+            delta_color="off",
+        )
+
+    render_section_header(
+        "Weekly Demand Momentum",
+        "Fast-moving products seeing higher expected shopper demand vs. slower SKUs needing lighter replenishment.",
+    )
     col_up, col_down = st.columns(2)
     with col_up:
         st.markdown("#### 📈 Increasing Demand")
         if rising_df.empty:
-            st.caption("No sharp demand increases expected this week — steady customer buying.")
+            st.caption("No sharp demand increases expected in this selection — steady customer buying.")
         else:
             for _, r in rising_df.head(4).iterrows():
                 detail_html = (
                     f"Expected: <strong>{r['expected_7d_demand']:,.0f} units</strong> over 7 days "
-                    f"• On shelf now: {r['current_stock']:,.0f} units"
+                    f"• On shelf now: {r['current_stock']:,.0f} units ({r['shelf_cover_days']:.1f}d cover)"
                 )
                 render_trend_card(
                     product_name=str(r["product_name"]),
@@ -578,12 +665,12 @@ def _render_demand_and_stock(
     with col_down:
         st.markdown("#### 📉 Decreasing Demand")
         if slowing_df.empty:
-            st.caption("No significant demand drops expected this week.")
+            st.caption("No significant demand drops expected in this selection.")
         else:
             for _, r in slowing_df.head(4).iterrows():
                 detail_html = (
                     f"Expected: <strong>{r['expected_7d_demand']:,.0f} units</strong> over 7 days "
-                    "• Order lightly to avoid leftover stock"
+                    f"• {r['shelf_cover_days']:.1f}d cover — order lightly to avoid leftover stock"
                 )
                 render_trend_card(
                     product_name=str(r["product_name"]),
@@ -592,22 +679,49 @@ def _render_demand_and_stock(
                     is_rising=False,
                 )
 
-    st.plotly_chart(build_stock_vs_demand_chart(merged))
-
-    st.markdown("#### 7-Day Sales Forecast")
-    products_df = snapshot["products_df"]
-    sku_options: dict[str, str | None] = {"All 14 Products": None}
-    for _, row in products_df.iterrows():
-        sku_options[str(row["name"])] = str(row["sku_id"])
-    selected_sku_label = st.selectbox(
-        "Choose Product",
-        options=list(sku_options.keys()),
-        index=0,
-        key="demand_product_filter",
+    render_section_header(
+        "Shelf Stock vs. 7-Day Forecast",
+        "Compare live shelf quantities against projected 7-day customer demand to spot stockouts or overstock early.",
     )
-    selected_sku_id = sku_options[selected_sku_label]
+    st.plotly_chart(build_stock_vs_demand_chart(merged), key="demand_stock_vs_demand_chart")
 
-    chart_fc = scoped_fc[scoped_fc["sku_id"] == selected_sku_id] if selected_sku_id else scoped_fc
+    summary_rows: list[dict[str, Any]] = []
+    for _, mr in merged.sort_values("expected_7d_demand", ascending=False).iterrows():
+        cover = float(mr["shelf_cover_days"])
+        if cover < 1.5:
+            signal = "🟣 Low Cover (<1.5d)"
+        elif cover > 7.5:
+            signal = "🔵 Excess Cover (>7.5d)"
+        else:
+            signal = "🟢 Balanced Cover"
+        summary_rows.append(
+            {
+                "Product": str(mr["product_name"]),
+                "Category": str(mr["category"]),
+                "Current Stock": f"{mr['current_stock']:,.0f} u",
+                "Expected 7d Sales (P50)": f"{mr['expected_7d_demand']:,.0f} u",
+                "P10–P90 Range": f"{mr['p10_demand']:,.0f}–{mr['p90_demand']:,.0f} u",
+                "Shelf Cover": f"{cover:.1f} days",
+                "Trend vs. 14d": f"{mr['pct_change']:+.1f}%",
+                "Status": signal,
+            }
+        )
+    if summary_rows:
+        st.dataframe(pd.DataFrame(summary_rows), hide_index=True)
+
+    render_section_header(
+        "7-Day Sales Forecast (P10 / P50 / P90)",
+        "Trailing observed daily POS demand plotted alongside the LightGBM median forecast and 80% uncertainty range.",
+    )
+    render_legend_strip(
+        [
+            ("🔵 Observed History", "Actual recorded daily store sales"),
+            ("🟢 P50 Expected Forecast", "Median 7-day LightGBM prediction"),
+            ("🟩 P10–P90 Band", "Range between quieter and busier days"),
+        ],
+        note=f"Scope: {selected_sku_label}",
+    )
+
     if selected_sku_id:
         detail_df = load_observed_sales_detail_df(db, store_id=authorized_store_id, limit_days=28)
         detail_df = detail_df[detail_df["sku_id"] == selected_sku_id]
@@ -617,13 +731,22 @@ def _render_demand_and_stock(
             .sum()
             .rename(columns={"observed_units_sold": "units_sold"})
         )
+    elif selected_cat != "All Categories":
+        detail_df = load_observed_sales_detail_df(db, store_id=authorized_store_id, limit_days=28)
+        cat_skus = set(filtered_products_df["sku_id"].astype(str).tolist())
+        detail_df = detail_df[detail_df["sku_id"].astype(str).isin(cat_skus)]
+        hist_trend = (
+            detail_df.assign(date=pd.to_datetime(detail_df["date"]))
+            .groupby("date", as_index=False)["observed_units_sold"]
+            .sum()
+            .rename(columns={"observed_units_sold": "units_sold"})
+        )
     else:
         hist_trend = snapshot["daily_sales_df"]
 
-    st.plotly_chart(build_simple_demand_chart(hist_trend, chart_fc, product_label=selected_sku_label))
-    st.caption(
-        "The green line shows expected daily customer sales for the next 7 days; "
-        "the shaded green band shows the typical range between quieter and busier shopping days."
+    st.plotly_chart(
+        build_simple_demand_chart(hist_trend, view_fc, product_label=selected_sku_label),
+        key="demand_7d_forecast_chart",
     )
 
     with st.expander("Advanced Details (Forecast Model Metrics & Tables)", expanded=False):
@@ -647,9 +770,9 @@ def _render_demand_and_stock(
         if user.is_admin and authorized_store_id is None:
             fc_c1, fc_c2 = st.columns(2)
             with fc_c1:
-                st.plotly_chart(build_store_forecast_chart(scoped_fc))
+                st.plotly_chart(build_store_forecast_chart(scoped_fc), key="demand_adv_store_fc_chart")
             with fc_c2:
-                st.plotly_chart(build_product_forecast_chart(scoped_fc))
+                st.plotly_chart(build_product_forecast_chart(scoped_fc), key="demand_adv_prod_fc_chart")
             t_stock, t_store, t_daily = st.tabs(
                 ["Stock vs. Demand Table", "By Store", "Daily Quantiles (P10/P50/P90)"]
             )
@@ -667,7 +790,7 @@ def _render_demand_and_stock(
             with t_daily:
                 st.dataframe(scoped_fc, hide_index=True)
         else:
-            st.plotly_chart(build_product_forecast_chart(scoped_fc))
+            st.plotly_chart(build_product_forecast_chart(scoped_fc), key="demand_adv_single_store_fc_chart")
             t_stock, t_cat, t_daily = st.tabs(
                 ["Stock vs. Demand Table", "By Category", "Daily Quantiles (P10/P50/P90)"]
             )
@@ -709,8 +832,10 @@ def _render_prevent_food_waste(
     lookahead_days: int,
 ) -> None:
     """Show products approaching expiry with clear risk badges and plain recommended actions."""
-    st.subheader("Prevent Food Waste")
-    st.caption("Track items approaching expiry so your team can sell, discount, or transfer them before they spoil.")
+    render_section_header(
+        "Prevent Food Waste & FEFO Freshness",
+        "Monitor perishable batches nearing expiry so store teams can apply markdowns, inter-store transfers, and FEFO rotation before spoilage.",
+    )
 
     expiring_df = snapshot["nearing_expiry_df"].copy()
     recs_df = load_latest_agent_recommendations(db, store_id=authorized_store_id)
@@ -726,7 +851,7 @@ def _render_prevent_food_waste(
                 _, act_txt, _ = friendly_recommendation_details(r, params)
                 batch_action_map[b_id] = act_txt
 
-    f1, f2 = st.columns(2)
+    f1, f2, f3 = st.columns([1.15, 1.15, 1.35])
     categories = ["All Categories"] + sorted(snapshot["products_df"]["category"].unique().tolist())
     with f1:
         selected_cat = st.selectbox(
@@ -742,6 +867,13 @@ def _render_prevent_food_waste(
             index=0,
             key="waste_urgency_filter",
         )
+    with f3:
+        waste_search = st.text_input(
+            "Search Product, Batch, or Store",
+            value="",
+            placeholder="e.g. Milk, Spinach, BAT-...",
+            key="waste_search_input",
+        ).strip().lower()
 
     if selected_cat != "All Categories" and not expiring_df.empty:
         expiring_df = expiring_df[expiring_df["category"] == selected_cat]
@@ -750,6 +882,15 @@ def _render_prevent_food_waste(
             expiring_df = expiring_df[expiring_df["days_to_expiry"] <= 1]
         elif urgency_filter == "Watch Soon (2+ Days Left)":
             expiring_df = expiring_df[expiring_df["days_to_expiry"] >= 2]
+        if waste_search:
+            haystack = (
+                expiring_df["product_name"].astype(str)
+                + " "
+                + expiring_df["store_name"].astype(str)
+                + " "
+                + expiring_df["batch_id"].astype(str)
+            ).str.lower()
+            expiring_df = expiring_df[haystack.str.contains(waste_search, regex=False)]
 
     urgent_units = (
         float(expiring_df.loc[expiring_df["days_to_expiry"] <= 1, "quantity_on_hand"].sum())
@@ -758,23 +899,94 @@ def _render_prevent_food_waste(
     )
     total_exp_units = float(expiring_df["quantity_on_hand"].sum()) if not expiring_df.empty else 0.0
     at_risk_value = float(expiring_df["at_risk_cost_value"].sum()) if not expiring_df.empty else 0.0
+    sim_spoilage_pct = (
+        float(risk_df["spoilage_probability"].mean() * 100.0) if not risk_df.empty else 0.0
+    )
+    sim_spoilage_cost = float(risk_df["expected_spoilage_cost"].sum()) if not risk_df.empty else 0.0
 
-    k1, k2, k3 = st.columns(3)
-    k1.metric("Urgent (Expires Tomorrow)", f"{urgent_units:,.0f} units")
-    k2.metric(f"Total Expiring (≤{lookahead_days}d)", f"{total_exp_units:,.0f} units")
-    k3.metric("Stock Value to Protect", format_inr(at_risk_value))
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric(
+        "Urgent (Expires Tomorrow)",
+        f"{urgent_units:,.0f} units",
+        delta="≤ 1 day shelf life left" if urgent_units > 0 else "No 24h expiry backlog",
+        delta_color="inverse" if urgent_units > 0 else "off",
+    )
+    k2.metric(
+        f"Total Expiring (≤{lookahead_days}d)",
+        f"{total_exp_units:,.0f} units",
+        delta=f"{len(expiring_df)} active FEFO batches",
+        delta_color="off",
+    )
+    k3.metric(
+        "Stock Value to Protect",
+        format_inr(at_risk_value),
+        delta="Projected at-risk retail cost",
+        delta_color="off",
+    )
+    k4.metric(
+        "Simulated 7d Spoilage Risk",
+        f"{sim_spoilage_pct:.1f}%",
+        delta=f"Est. waste exposure {format_inr(sim_spoilage_cost)}",
+        delta_color="off",
+    )
+
+    if not risk_df.empty:
+        render_section_header(
+            "7-Day Monte Carlo Shelf Risk Distribution",
+            "Simulated risk tiers across active store-product pairs under smart FEFO replenishment.",
+        )
+        render_risk_tier_strip(
+            red_cnt=int((risk_df["risk_category"] == "RED").sum()),
+            orange_cnt=int((risk_df["risk_category"] == "ORANGE").sum()),
+            yellow_cnt=int((risk_df["risk_category"] == "YELLOW").sum()),
+            green_cnt=int((risk_df["risk_category"] == "GREEN").sum()),
+        )
 
     if expiring_df.empty:
         render_empty_state(
             "No products approaching expiry in this view",
-            f"All stocked items have more than {lookahead_days} days of freshness remaining.",
+            f"All filtered items have more than {lookahead_days} days of freshness remaining.",
         )
     else:
-        st.plotly_chart(build_spoilage_risk_chart(expiring_df))
+        render_section_header(
+            "Spoilage Exposure & Expiry Timeline",
+            "Projected financial exposure for batches inside the lookahead window vs. 1d / 3d / 7d expiry milestones.",
+        )
+        if not risk_df.empty:
+            ch_w1, ch_w2 = st.columns(2)
+            with ch_w1:
+                st.plotly_chart(build_spoilage_risk_chart(expiring_df), key="waste_spoilage_risk_chart")
+            with ch_w2:
+                st.plotly_chart(build_expiry_timeline_chart(risk_df), key="waste_expiry_timeline_chart")
+        else:
+            st.plotly_chart(build_spoilage_risk_chart(expiring_df), key="waste_spoilage_risk_chart")
 
-        st.markdown("#### Items Approaching Expiry")
+        sorted_exp = expiring_df.sort_values(
+            ["days_to_expiry", "at_risk_cost_value"], ascending=[True, False]
+        )
+        render_section_header(
+            "Priority FEFO Batches Approaching Expiry",
+            f"Showing earliest-expiring lots first across {len(sorted_exp)} matching batches.",
+        )
+        for _, row in sorted_exp.head(4).iterrows():
+            dte = int(row["days_to_expiry"])
+            b_id = str(row["batch_id"])
+            action_str = batch_action_map.get(b_id) or _plain_expiry_action(dte)
+            render_fefo_batch_card(
+                batch_id=b_id,
+                product_name=str(row["product_name"]),
+                category=str(row["category"]),
+                store_name=str(row["store_name"]),
+                qty_units=float(row["quantity_on_hand"]),
+                received_date=str(row.get("received_date", "—")),
+                expiry_date=str(row["expiry_date"]),
+                days_to_expiry=dte,
+                at_risk_inr=float(row["at_risk_cost_value"]),
+                action_text=action_str,
+            )
+
         owner_rows: list[dict[str, Any]] = []
-        for _, row in expiring_df.iterrows():
+        for _, row in sorted_exp.iterrows():
             dte = int(row["days_to_expiry"])
             b_id = str(row["batch_id"])
             risk_label = "🔴 Urgent" if dte <= 1 else ("🟠 Warning" if dte <= 2 else "🟡 Watch")
@@ -788,8 +1000,10 @@ def _render_prevent_food_waste(
                 {
                     "Product": row["product_name"],
                     "Store": row["store_name"],
+                    "Batch": b_id,
                     "Available Quantity": f"{float(row['quantity_on_hand']):.0f} units",
                     "Days Remaining": days_txt,
+                    "At-Risk Value": format_inr(float(row["at_risk_cost_value"])),
                     "Risk Level": risk_label,
                     "Recommended Action": action_str,
                 }
@@ -817,12 +1031,18 @@ def _render_prevent_food_waste(
 
             ch1, ch2 = st.columns(2)
             with ch1:
-                st.plotly_chart(build_risk_distribution_chart(risk_df))
+                st.plotly_chart(build_risk_distribution_chart(risk_df), key="waste_adv_risk_dist_chart")
             with ch2:
                 if user.is_admin and authorized_store_id is None:
-                    st.plotly_chart(build_store_risk_chart(risk_df))
+                    st.plotly_chart(build_store_risk_chart(risk_df), key="waste_adv_store_risk_chart")
                 else:
-                    st.plotly_chart(build_single_store_category_health_chart(risk_df, store_label=store_title))
+                    st.plotly_chart(
+                        build_single_store_category_health_chart(risk_df, store_label=store_title),
+                        key="waste_adv_cat_health_chart",
+                    )
+
+            if user.is_admin and authorized_store_id is None:
+                st.plotly_chart(build_financial_risk_chart(risk_df), key="waste_adv_fin_risk_chart")
 
             st.dataframe(risk_df, hide_index=True)
         if not comparison_df.empty:
@@ -1282,15 +1502,21 @@ def _render_performance(
     store_title: str,
 ) -> None:
     """Projected business impact separated by Pending vs. Approved status, plus restocking simulation."""
-    st.subheader("Store Performance & Projected Impact")
-    st.caption(
-        "Compare projected benefits from manager-authorized (approved) vs. pending recommendations, and review 7-day restocking simulations. "
-        "Projected figures are estimates — physical stock transfers, shelf price discounts, and supplier orders still require store staff execution."
+    render_section_header(
+        "Store Performance & Projected Impact",
+        "Compare projected benefits from manager-authorized (approved) vs. pending recommendations alongside observed sales and LightGBM benchmarks.",
+    )
+    render_info_notice(
+        "Observed History vs. Simulated Projections",
+        "Historical sales averages and LightGBM validation accuracy are measured from observed records. "
+        "INR savings and stockout reductions shown below are <strong>simulated projections</strong> — manager approvals authorize actions only; "
+        "physical stock transfers, shelf price discounts, and supplier orders require store staff execution.",
     )
 
     recs_df = load_latest_agent_recommendations(db, store_id=authorized_store_id)
     comp_df = load_latest_scenario_comparisons(db, store_id=authorized_store_id)
     risk_df = load_latest_risk_assessments(db, store_id=authorized_store_id, scenario="policy_replenishment")
+    latest_run = load_latest_forecast_run(db)
 
     if not recs_df.empty:
         norm_status = recs_df["approval_status"].fillna("PENDING").astype(str).str.strip().str.upper()
@@ -1347,7 +1573,31 @@ def _render_performance(
         delta_color="normal",
     )
 
-    st.markdown("#### Why Smart Regular Restocking Matters (7-Day Comparison)")
+    daily_sales_df = snapshot["daily_sales_df"]
+    avg_daily_sales = float(daily_sales_df["units_sold"].mean()) if not daily_sales_df.empty else 0.0
+    total_skus = len(risk_df) if not risk_df.empty else 0
+    green_cnt = int((risk_df["risk_category"] == "GREEN").sum()) if not risk_df.empty else 0
+    green_pct = (green_cnt / total_skus * 100.0) if total_skus > 0 else 0.0
+    wape_val = float(latest_run["wmape"] * 100.0) if latest_run is not None else 0.0
+    cov_val = float(latest_run["coverage_80pct"] * 100.0) if latest_run is not None else 0.0
+
+    render_section_header(
+        "Observed Baseline & Forecast Benchmarks",
+        "Operational health and LightGBM validation accuracy from observed store transactions.",
+    )
+    render_benchmark_strip(
+        [
+            ("Observed Daily Sales Avg", f"{avg_daily_sales:,.0f} u/day", f"Across {len(daily_sales_df)} recorded days"),
+            ("Healthy SKU Share (GREEN)", f"{green_pct:.0f}%", f"{green_cnt} of {total_skus} store-product pairs"),
+            ("LightGBM 7d WAPE", f"{wape_val:.1f}%", "Validation demand forecast error"),
+            ("80% Interval Coverage", f"{cov_val:.1f}%", "Observed demand within P10–P90 band"),
+        ]
+    )
+
+    render_section_header(
+        "Why Smart Regular Restocking Matters (7-Day Simulation vs. Observed Sales)",
+        "Simulated 7-day restocking risk exposure alongside actual observed daily unit volume.",
+    )
     if comp_df.empty:
         render_empty_state(
             "Restocking comparison ready on next simulation",
@@ -1378,13 +1628,30 @@ def _render_performance(
                 is_positive=True,
             )
 
-        st.plotly_chart(
-            build_simple_restocking_comparison_chart(comp_df),
-            key="perf_main_restocking_chart",
+        render_legend_strip(
+            [
+                ("🟠 Simulated Exposure Comparison", "No Restocking vs. Policy-Based FEFO Replenishment"),
+                ("🔵 Observed Sales History", "Actual recorded historical daily units sold"),
+            ],
+            note=f"Scope: {store_title}",
         )
+        ch_p1, ch_p2 = st.columns(2)
+        with ch_p1:
+            st.plotly_chart(
+                build_simple_restocking_comparison_chart(comp_df),
+                key="perf_main_restocking_chart",
+            )
+        with ch_p2:
+            st.plotly_chart(
+                build_daily_sales_chart(daily_sales_df, title="Observed Historical Daily Sales"),
+                key="perf_observed_daily_sales_chart",
+            )
 
     if user.is_admin and authorized_store_id is None:
-        st.markdown("#### Store-Wise Projected Impact (All 6 Mysuru Stores)")
+        render_section_header(
+            "Store-Wise Projected Impact (All 6 Mysuru Stores)",
+            "Compare projected waste reduction and estimated recovery value by branch, separated between Approved and Pending reviews.",
+        )
         all_stores = snapshot["stores_df"][["store_id", "store_name"]].copy()
         perf_rows: list[dict[str, Any]] = []
         for _, st_row in all_stores.iterrows():
@@ -1413,7 +1680,7 @@ def _render_performance(
             )
 
         perf_df = pd.DataFrame(perf_rows)
-        st.plotly_chart(build_store_performance_chart(perf_df))
+        st.plotly_chart(build_store_performance_chart(perf_df), key="perf_store_comparison_chart")
 
         pretty_perf = pd.DataFrame(
             [
@@ -1431,7 +1698,10 @@ def _render_performance(
         )
         st.dataframe(pretty_perf, hide_index=True)
     else:
-        st.markdown(f"#### Category Projected Impact — {store_title}")
+        render_section_header(
+            f"Category Projected Impact — {store_title}",
+            "Category-level projected waste savings and authorization split for your assigned store.",
+        )
         categories = sorted(snapshot["products_df"]["category"].unique().tolist())
         cat_rows: list[dict[str, Any]] = []
         for cat_name in categories:
@@ -1457,7 +1727,10 @@ def _render_performance(
             )
 
         cat_perf_df = pd.DataFrame(cat_rows)
-        st.plotly_chart(build_category_performance_chart(cat_perf_df, store_label=store_title))
+        st.plotly_chart(
+            build_category_performance_chart(cat_perf_df, store_label=store_title),
+            key="perf_cat_comparison_chart",
+        )
         pretty_cat = pd.DataFrame(
             [
                 {
@@ -1503,9 +1776,9 @@ def _render_user_management(db: DatabaseConnection, user: UserSession) -> None:
         st.error("Administrator privileges are required to view User Management.")
         return
 
-    st.subheader("User Management & Store Access")
-    st.caption(
-        "Review pending Store Manager account registrations and audit active user assignments across all 6 Mysuru stores."
+    render_section_header(
+        "User Management & Store Access",
+        "Review pending Store Manager account registrations and audit active store assignments across all 6 Mysuru branches.",
     )
 
     users_df = list_app_users_df(db)
@@ -1519,12 +1792,35 @@ def _render_user_management(db: DatabaseConnection, user: UserSession) -> None:
     admin_count = int((active_df["role"] == "admin").sum()) if not active_df.empty else 0
 
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Pending Registrations", f"{len(pending_df)}")
-    k2.metric("Active Users", f"{len(active_df)}")
-    k3.metric("Active Store Managers", f"{store_mgr_count}")
-    k4.metric("Administrators", f"{admin_count}")
+    k1.metric(
+        "Pending Registrations",
+        f"{len(pending_df)}",
+        delta="Awaiting admin decision" if len(pending_df) > 0 else "Queue cleared",
+        delta_color="off",
+    )
+    k2.metric(
+        "Active Users",
+        f"{len(active_df)}",
+        delta="Approved & enabled logins",
+        delta_color="off",
+    )
+    k3.metric(
+        "Active Store Managers",
+        f"{store_mgr_count}",
+        delta="Single-store RBAC scoped",
+        delta_color="off",
+    )
+    k4.metric(
+        "Administrators",
+        f"{admin_count}",
+        delta="Full 6-store governance access",
+        delta_color="off",
+    )
 
-    st.markdown("#### Pending Account Registrations")
+    render_section_header(
+        "Pending Account Registrations",
+        "Approve to grant single-store access or reject unauthorized registration requests.",
+    )
     if pending_df.empty:
         render_empty_state(
             "No pending account requests",
@@ -1571,8 +1867,34 @@ def _render_user_management(db: DatabaseConnection, user: UserSession) -> None:
                     )
                     st.rerun()
 
-    st.markdown("#### Active & Registered Users Directory")
+    render_section_header(
+        "Active & Registered Users Directory",
+        "Audit account status, assigned Mysuru store scope, and approval history.",
+    )
     if not users_df.empty:
+        uf1, uf2, uf3 = st.columns([1.0, 1.0, 1.4])
+        with uf1:
+            dir_status = st.selectbox(
+                "Account Status",
+                options=["All Statuses", "Approved", "Pending", "Rejected"],
+                index=0,
+                key="user_dir_status_filter",
+            )
+        with uf2:
+            dir_role = st.selectbox(
+                "Role",
+                options=["All Roles", "Administrator", "Store Manager"],
+                index=0,
+                key="user_dir_role_filter",
+            )
+        with uf3:
+            dir_search = st.text_input(
+                "Search User or Store",
+                value="",
+                placeholder="Name, @username, or Mysuru branch...",
+                key="user_dir_search",
+            ).strip().lower()
+
         directory_rows: list[dict[str, str]] = []
         for _, r in users_df.iterrows():
             role_txt = "Administrator" if str(r["role"]) == "admin" else "Store Manager"
@@ -1582,10 +1904,24 @@ def _render_user_management(db: DatabaseConnection, user: UserSession) -> None:
                 else str(r["assigned_store_name"] or r["assigned_store_id"] or "—")
             )
             status_val = str(r["account_status"]).upper()
+            status_label = (
+                "Approved"
+                if status_val == "APPROVED" and int(r["is_active"] or 0) == 1
+                else ("Pending" if status_val == "PENDING" else "Rejected")
+            )
+            if dir_status != "All Statuses" and status_label != dir_status:
+                continue
+            if dir_role != "All Roles" and role_txt != dir_role:
+                continue
+            if dir_search:
+                haystack = f"{r['display_name']} {r['username']} {r.get('email', '')} {store_txt}".lower()
+                if dir_search not in haystack:
+                    continue
+
             status_txt = (
                 "🟢 Approved"
-                if status_val == "APPROVED" and int(r["is_active"] or 0) == 1
-                else ("🟠 Pending" if status_val == "PENDING" else "🔴 Rejected")
+                if status_label == "Approved"
+                else ("🟠 Pending" if status_label == "Pending" else "🔴 Rejected")
             )
             directory_rows.append(
                 {
@@ -1600,7 +1936,14 @@ def _render_user_management(db: DatabaseConnection, user: UserSession) -> None:
                     "Reviewed By": str(r["approved_by"] or "—"),
                 }
             )
-        st.dataframe(pd.DataFrame(directory_rows), hide_index=True)
+        st.caption(f"Showing {len(directory_rows)} of {len(users_df)} user records")
+        if directory_rows:
+            st.dataframe(pd.DataFrame(directory_rows), hide_index=True)
+        else:
+            render_empty_state(
+                "No user records match these filters",
+                "Clear the status, role, or search filter to view all registered accounts.",
+            )
 
 
 # ---------------------------------------------------------------------------

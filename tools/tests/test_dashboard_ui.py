@@ -679,6 +679,56 @@ class RedesignedDashboardUITests(unittest.TestCase):
                     os.environ["SQLITE_DB_PATH"] = prev_db_env
                 get_settings.cache_clear()
 
+    def test_polished_demand_waste_performance_and_user_management_views(self) -> None:
+        app_path = Path(__file__).resolve().parent.parent.parent / "app.py"
+        at = _authenticated_apptest(app_path, username="admin")
+        self.assertFalse(at.exception)
+
+        # 1. Demand & Stock: category filter + legend strip + clean HTML cards
+        at.sidebar.radio[0].set_value("Demand & Stock").run()
+        self.assertFalse(at.exception)
+        at.selectbox(key="demand_category_filter").set_value("Dairy").run()
+        self.assertFalse(at.exception)
+        md_demand = " ".join(str(m.value) for m in at.markdown)
+        self.assertIn("Shelf Stock vs. 7-Day Forecast", md_demand)
+        self.assertIn("zw-legend-strip", md_demand)
+        self.assertGreaterEqual(len(at.metric), 9)
+        self.assertGreaterEqual(len(at.dataframe), 3)
+
+        # 2. Prevent Food Waste: risk tier strip + FEFO cards + search filter
+        at.sidebar.radio[0].set_value("Prevent Food Waste").run()
+        self.assertFalse(at.exception)
+        md_waste = " ".join(str(m.value) for m in at.markdown)
+        self.assertIn("7-Day Monte Carlo Shelf Risk Distribution", md_waste)
+        self.assertIn("Critical Risk (RED)", md_waste)
+        self.assertNotIn("<pre><code>", md_waste)
+        self.assertGreaterEqual(len(at.metric), 10)
+        self.assertGreaterEqual(len(at.dataframe), 2)
+
+        at.text_input(key="waste_search_input").set_value("nonexistent_batch_xyz_999").run()
+        self.assertFalse(at.exception)
+        md_waste_empty = " ".join(str(m.value) for m in at.markdown)
+        self.assertIn("No products approaching expiry in this view", md_waste_empty)
+
+        # 3. Performance: observed vs. projected notice, benchmark strip, and charts
+        at.sidebar.radio[0].set_value("Performance").run()
+        self.assertFalse(at.exception)
+        md_perf = " ".join(str(m.value) for m in at.markdown)
+        self.assertIn("Observed History vs. Simulated Projections", md_perf)
+        self.assertIn("Observed Daily Sales Avg", md_perf)
+        self.assertIn("Observed Baseline & Forecast Benchmarks", md_perf)
+        self.assertGreaterEqual(len(at.get("plotly_chart")), 3)
+
+        # 4. User Management: directory status/role/search filters
+        at.sidebar.radio[0].set_value("User Management").run()
+        self.assertFalse(at.exception)
+        at.selectbox(key="user_dir_role_filter").set_value("Administrator").run()
+        self.assertFalse(at.exception)
+        at.text_input(key="user_dir_search").set_value("no_such_user_zzz_999").run()
+        self.assertFalse(at.exception)
+        md_users_empty = " ".join(str(m.value) for m in at.markdown)
+        self.assertIn("No user records match these filters", md_users_empty)
+
 
 if __name__ == "__main__":
     unittest.main()

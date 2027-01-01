@@ -1782,30 +1782,32 @@ def render_risk_tier_strip(
 ) -> None:
     """Render a 4-tier visual summary clearly distinguishing Critical, High, Medium, and Low risk pairs."""
     st.markdown(
-        f"""
-        <div class="zw-tier-grid">
-            <div class="zw-tier-card zw-card-urgent">
-                <div><span class="zw-badge zw-badge-red">● Critical Risk (RED)</span></div>
-                <div class="zw-tier-count">{int(red_cnt)} SKUs</div>
-                <div class="zw-tier-sub">Imminent spoilage or stockout exposure in 7d simulation</div>
+        _compact_html(
+            f"""
+            <div class="zw-tier-grid">
+                <div class="zw-tier-card zw-card-urgent">
+                    <div><span class="zw-badge zw-badge-red">● Critical Risk (RED)</span></div>
+                    <div class="zw-tier-count">{int(red_cnt)} SKUs</div>
+                    <div class="zw-tier-sub">Imminent spoilage or stockout exposure in 7d simulation</div>
+                </div>
+                <div class="zw-tier-card zw-card-warning">
+                    <div><span class="zw-badge zw-badge-amber">● High Risk (ORANGE)</span></div>
+                    <div class="zw-tier-count">{int(orange_cnt)} SKUs</div>
+                    <div class="zw-tier-sub">Elevated waste or shelf-gap probability requiring action</div>
+                </div>
+                <div class="zw-tier-card">
+                    <div><span class="zw-badge zw-badge-blue">● Medium Risk (YELLOW)</span></div>
+                    <div class="zw-tier-count">{int(yellow_cnt)} SKUs</div>
+                    <div class="zw-tier-sub">Moderate variance — monitor FEFO rotation &amp; order cycle</div>
+                </div>
+                <div class="zw-tier-card zw-card-healthy">
+                    <div><span class="zw-badge zw-badge-green">● Low Risk (GREEN)</span></div>
+                    <div class="zw-tier-count">{int(green_cnt)} SKUs</div>
+                    <div class="zw-tier-sub">Balanced shelf stock and freshness cover across 7 days</div>
+                </div>
             </div>
-            <div class="zw-tier-card zw-card-warning">
-                <div><span class="zw-badge zw-badge-amber">● High Risk (ORANGE)</span></div>
-                <div class="zw-tier-count">{int(orange_cnt)} SKUs</div>
-                <div class="zw-tier-sub">Elevated waste or shelf-gap probability requiring action</div>
-            </div>
-            <div class="zw-tier-card">
-                <div><span class="zw-badge zw-badge-blue">● Medium Risk (YELLOW)</span></div>
-                <div class="zw-tier-count">{int(yellow_cnt)} SKUs</div>
-                <div class="zw-tier-sub">Moderate variance — monitor FEFO rotation &amp; order cycle</div>
-            </div>
-            <div class="zw-tier-card zw-card-healthy">
-                <div><span class="zw-badge zw-badge-green">● Low Risk (GREEN)</span></div>
-                <div class="zw-tier-count">{int(green_cnt)} SKUs</div>
-                <div class="zw-tier-sub">Balanced shelf stock and freshness cover across 7 days</div>
-            </div>
-        </div>
-        """,
+            """
+        ),
         unsafe_allow_html=True,
     )
 
@@ -1839,23 +1841,39 @@ def render_fefo_batch_card(
         urg_badge = f'<span class="zw-badge zw-badge-blue">● Medium • {dte} Days Left</span>'
 
     st.markdown(
-        f"""
-        <div class="zw-card {card_cls}">
-            <div class="zw-card-header">
-                <div class="zw-card-title">🥬 {html.escape(product_name)} — {html.escape(store_name)}</div>
-                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                    {urg_badge}
-                    <span class="zw-badge zw-badge-slate">{format_inr(at_risk_inr)} at risk</span>
+        _compact_html(
+            f"""
+            <div class="zw-card {card_cls}">
+                <div class="zw-card-header">
+                    <div class="zw-card-title">🥬 {html.escape(product_name)} — {html.escape(store_name)}</div>
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                        {urg_badge}
+                        <span class="zw-badge zw-badge-slate">{format_inr(at_risk_inr)} at risk</span>
+                    </div>
                 </div>
+                <div class="zw-rec-context-chips">
+                    <span>🏷️ <strong>Batch:</strong> {html.escape(batch_id)}</span>
+                    <span>📦 <strong>Qty:</strong> {qty_units:,.0f} units ({html.escape(category)})</span>
+                    <span>📅 <strong>Received:</strong> {html.escape(received_date)} → <strong>Expires:</strong> {html.escape(expiry_date)}</span>
+                </div>
+                <div class="zw-card-action">👉 <strong>FEFO Action:</strong> {html.escape(action_text)}</div>
             </div>
-            <div class="zw-rec-context-chips">
-                <span>🏷️ <strong>Batch:</strong> {html.escape(batch_id)}</span>
-                <span>📦 <strong>Qty:</strong> {qty_units:,.0f} units ({html.escape(category)})</span>
-                <span>📅 <strong>Received:</strong> {html.escape(received_date)} → <strong>Expires:</strong> {html.escape(expiry_date)}</span>
-            </div>
-            <div class="zw-card-action">👉 <strong>FEFO Action:</strong> {html.escape(action_text)}</div>
-        </div>
-        """,
+            """
+        ),
+        unsafe_allow_html=True,
+    )
+
+
+def render_legend_strip(items: list[tuple[str, str]], note: str = "") -> None:
+    """Render a compact horizontal legend bar distinguishing observed data from projections."""
+    parts = [
+        f"<span><strong>{html.escape(label)}:</strong> {html.escape(desc)}</span>"
+        for label, desc in items
+    ]
+    if note:
+        parts.append(f'<span style="margin-left:auto;">{html.escape(note)}</span>')
+    st.markdown(
+        _compact_html(f'<div class="zw-legend-strip">{"".join(parts)}</div>'),
         unsafe_allow_html=True,
     )
 
@@ -1894,22 +1912,24 @@ def render_user_registration_card(
         card_cls = "zw-card-urgent"
 
     st.markdown(
-        f"""
-        <div class="zw-card {card_cls}">
-            <div class="zw-card-header">
-                <div class="zw-card-title">👤 {html.escape(full_name)} (@{html.escape(username)})</div>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                    <span class="zw-badge zw-badge-slate">🏪 {html.escape(store_name)}</span>
-                    {badge}
+        _compact_html(
+            f"""
+            <div class="zw-card {card_cls}">
+                <div class="zw-card-header">
+                    <div class="zw-card-title">👤 {html.escape(full_name)} (@{html.escape(username)})</div>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <span class="zw-badge zw-badge-slate">🏪 {html.escape(store_name)}</span>
+                        {badge}
+                    </div>
+                </div>
+                <div class="zw-card-meta">
+                    <div>✉️ <strong>Email:</strong> {html.escape(email or "—")}</div>
+                    <div>🕒 <strong>Created:</strong> {html.escape(created_at)}</div>
+                    <div>🔑 <strong>Role:</strong> Store User</div>
                 </div>
             </div>
-            <div class="zw-card-meta">
-                <div>✉️ <strong>Email:</strong> {html.escape(email or "—")}</div>
-                <div>🕒 <strong>Created:</strong> {html.escape(created_at)}</div>
-                <div>🔑 <strong>Role:</strong> Store User</div>
-            </div>
-        </div>
-        """,
+            """
+        ),
         unsafe_allow_html=True,
     )
 
@@ -1917,12 +1937,14 @@ def render_user_registration_card(
 def render_empty_state(title: str, subtitle: str) -> None:
     """Render a clear theme-adaptive empty state when there are no issues."""
     st.markdown(
-        f"""
-        <div class="zw-empty-state">
-            <div class="zw-empty-title">✅ {html.escape(title)}</div>
-            <div class="zw-empty-sub">{html.escape(subtitle)}</div>
-        </div>
-        """,
+        _compact_html(
+            f"""
+            <div class="zw-empty-state">
+                <div class="zw-empty-title">✅ {html.escape(title)}</div>
+                <div class="zw-empty-sub">{html.escape(subtitle)}</div>
+            </div>
+            """
+        ),
         unsafe_allow_html=True,
     )
 
@@ -1954,19 +1976,21 @@ def render_priority_card(
         else '<span class="zw-badge zw-badge-slate">Stock Protection</span>'
     )
     st.markdown(
-        f"""
-        <div class="zw-card {card_cls}">
-            <div class="zw-card-header">
-                <div class="zw-card-title">{html.escape(title_text)}</div>
-                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                    <span class="zw-badge {badge_cls}">{badge_txt}</span>
-                    {benefit_pill}
+        _compact_html(
+            f"""
+            <div class="zw-card {card_cls}">
+                <div class="zw-card-header">
+                    <div class="zw-card-title">{html.escape(title_text)}</div>
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                        <span class="zw-badge {badge_cls}">{badge_txt}</span>
+                        {benefit_pill}
+                    </div>
                 </div>
+                <div class="zw-card-body">{html.escape(problem_text)}</div>
+                <div class="zw-card-action">👉 {html.escape(action_text)}</div>
             </div>
-            <div class="zw-card-body">{html.escape(problem_text)}</div>
-            <div class="zw-card-action">👉 {html.escape(action_text)}</div>
-        </div>
-        """,
+            """
+        ),
         unsafe_allow_html=True,
     )
 
@@ -1981,15 +2005,17 @@ def render_trend_card(
     card_cls = "zw-card-healthy" if is_rising else "zw-card-warning"
     badge_cls = "zw-badge-green" if is_rising else "zw-badge-amber"
     st.markdown(
-        f"""
-        <div class="zw-card {card_cls}">
-            <div class="zw-card-header">
-                <span class="zw-card-title">{html.escape(product_name)}</span>
-                <span class="zw-badge {badge_cls}">{html.escape(badge_text)}</span>
+        _compact_html(
+            f"""
+            <div class="zw-card {card_cls}">
+                <div class="zw-card-header">
+                    <span class="zw-card-title">{html.escape(product_name)}</span>
+                    <span class="zw-badge {badge_cls}">{html.escape(badge_text)}</span>
+                </div>
+                <div class="zw-card-body">{detail_text}</div>
             </div>
-            <div class="zw-card-body">{detail_text}</div>
-        </div>
-        """,
+            """
+        ),
         unsafe_allow_html=True,
     )
 
