@@ -96,110 +96,110 @@ class ThemePalette:
 
 LIGHT_PALETTE = ThemePalette(
     mode="light",
-    bg_main="#F6F8FA",
-    bg_sidebar="#FFFFFF",
+    bg_main="#EFF7F2",
+    bg_sidebar="#F5FBF7",
     bg_card="#FFFFFF",
-    bg_subtle="#F1F5F9",
-    bg_elevated="#F8FAFC",
-    border_card="#E2E8F0",
-    border_strong="#CBD5E1",
-    text_primary="#111827",
-    text_secondary="#4B5563",
-    text_muted="#6B7280",
+    bg_subtle="#E2F2E8",
+    bg_elevated="#ECF7F0",
+    border_card="#CBE5D4",
+    border_strong="#96CCA8",
+    text_primary="#0F2417",
+    text_secondary="#355943",
+    text_muted="#597D67",
     primary_green="#16A34A",
     accent_green_text="#15803D",
-    accent_green_soft="rgba(22, 163, 74, 0.10)",
+    accent_green_soft="rgba(22, 163, 74, 0.13)",
     button_primary_bg="#16A34A",
     button_primary_hover="#15803D",
     button_primary_text="#FFFFFF",
     color_warning="#D97706",
     color_critical="#DC2626",
-    color_info="#2563EB",
+    color_info="#0D9488",
     badge_red_bg="rgba(220, 38, 38, 0.09)",
     badge_red_fg="#B91C1C",
     badge_red_border="rgba(220, 38, 38, 0.28)",
     badge_amber_bg="rgba(217, 119, 6, 0.11)",
     badge_amber_fg="#B45309",
     badge_amber_border="rgba(217, 119, 6, 0.30)",
-    badge_green_bg="rgba(22, 163, 74, 0.10)",
+    badge_green_bg="rgba(22, 163, 74, 0.12)",
     badge_green_fg="#15803D",
-    badge_green_border="rgba(22, 163, 74, 0.28)",
+    badge_green_border="rgba(22, 163, 74, 0.32)",
     badge_blue_bg="rgba(37, 99, 235, 0.09)",
     badge_blue_fg="#1D4ED8",
     badge_blue_border="rgba(37, 99, 235, 0.25)",
-    badge_teal_bg="rgba(2, 132, 199, 0.10)",
-    badge_teal_fg="#0369A1",
-    badge_teal_border="rgba(2, 132, 199, 0.28)",
+    badge_teal_bg="rgba(13, 148, 136, 0.11)",
+    badge_teal_fg="#0F766E",
+    badge_teal_border="rgba(13, 148, 136, 0.30)",
     badge_purple_bg="rgba(124, 58, 237, 0.10)",
     badge_purple_fg="#6D28D9",
     badge_purple_border="rgba(124, 58, 237, 0.28)",
-    badge_slate_bg="#F1F5F9",
-    badge_slate_fg="#374151",
-    badge_slate_border="#CBD5E1",
-    shadow_card="0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04)",
-    shadow_hover="0 6px 16px rgba(15, 23, 42, 0.08)",
+    badge_slate_bg="#E7F4EC",
+    badge_slate_fg="#234832",
+    badge_slate_border="#BCE0C9",
+    shadow_card="0 1px 3px rgba(15, 68, 36, 0.07), 0 1px 2px rgba(22, 163, 74, 0.05)",
+    shadow_hover="0 8px 20px rgba(21, 128, 61, 0.12)",
     plotly_template="plotly_white",
-    chart_grid_x="rgba(203, 213, 225, 0.45)",
-    chart_grid_y="rgba(203, 213, 225, 0.72)",
-    chart_tooltip_bg="#111827",
-    chart_tooltip_border="#374151",
-    chart_tooltip_fg="#F9FAFB",
-    cone_fill="rgba(22, 163, 74, 0.16)",
-    category_palette=("#16A34A", "#2563EB", "#D97706", "#7C3AED", "#0284C7"),
+    chart_grid_x="rgba(150, 204, 168, 0.35)",
+    chart_grid_y="rgba(150, 204, 168, 0.58)",
+    chart_tooltip_bg="#0F2417",
+    chart_tooltip_border="#16A34A",
+    chart_tooltip_fg="#F0FDF4",
+    cone_fill="rgba(22, 163, 74, 0.18)",
+    category_palette=("#16A34A", "#059669", "#2563EB", "#D97706", "#0D9488"),
 )
 
 DARK_PALETTE = ThemePalette(
     mode="dark",
-    bg_main="#151719",
-    bg_sidebar="#1D2024",
-    bg_card="#252A30",
-    bg_subtle="#1D2024",
-    bg_elevated="#2C323A",
-    border_card="#3A4149",
-    border_strong="#4B5563",
-    text_primary="#FFFFFF",
-    text_secondary="#B8C1CC",
-    text_muted="#94A3B8",
-    primary_green="#36B37E",
-    accent_green_text="#57D9A3",
-    accent_green_soft="rgba(54, 179, 126, 0.16)",
-    button_primary_bg="#36B37E",
-    button_primary_hover="#2EA371",
-    button_primary_text="#081C12",
+    bg_main="#0B1611",
+    bg_sidebar="#101F18",
+    bg_card="#15271F",
+    bg_subtle="#1C3429",
+    bg_elevated="#1F382C",
+    border_card="#274938",
+    border_strong="#376950",
+    text_primary="#F0FAF4",
+    text_secondary="#B4D3C0",
+    text_muted="#82A892",
+    primary_green="#22C55E",
+    accent_green_text="#4ADE80",
+    accent_green_soft="rgba(34, 197, 94, 0.20)",
+    button_primary_bg="#22C55E",
+    button_primary_hover="#16A34A",
+    button_primary_text="#04210F",
     color_warning="#F4B942",
     color_critical="#E05252",
-    color_info="#5C9CE6",
+    color_info="#2DD4BF",
     badge_red_bg="rgba(224, 82, 82, 0.18)",
     badge_red_fg="#FF8A8A",
     badge_red_border="rgba(224, 82, 82, 0.50)",
     badge_amber_bg="rgba(244, 185, 66, 0.18)",
     badge_amber_fg="#FFD166",
     badge_amber_border="rgba(244, 185, 66, 0.50)",
-    badge_green_bg="rgba(54, 179, 126, 0.18)",
-    badge_green_fg="#57D9A3",
-    badge_green_border="rgba(54, 179, 126, 0.50)",
+    badge_green_bg="rgba(34, 197, 94, 0.20)",
+    badge_green_fg="#4ADE80",
+    badge_green_border="rgba(34, 197, 94, 0.50)",
     badge_blue_bg="rgba(92, 156, 230, 0.18)",
     badge_blue_fg="#93C5FD",
     badge_blue_border="rgba(92, 156, 230, 0.45)",
-    badge_teal_bg="rgba(56, 189, 248, 0.16)",
-    badge_teal_fg="#7DD3FC",
-    badge_teal_border="rgba(56, 189, 248, 0.45)",
+    badge_teal_bg="rgba(45, 212, 191, 0.18)",
+    badge_teal_fg="#5EEAD4",
+    badge_teal_border="rgba(45, 212, 191, 0.45)",
     badge_purple_bg="rgba(167, 139, 250, 0.18)",
     badge_purple_fg="#C4B5FD",
     badge_purple_border="rgba(167, 139, 250, 0.45)",
-    badge_slate_bg="#1D2024",
-    badge_slate_fg="#B8C1CC",
-    badge_slate_border="#3A4149",
-    shadow_card="0 2px 8px rgba(0, 0, 0, 0.28)",
-    shadow_hover="0 6px 18px rgba(0, 0, 0, 0.38)",
+    badge_slate_bg="#172A21",
+    badge_slate_fg="#CAE5D5",
+    badge_slate_border="#2B4E3C",
+    shadow_card="0 2px 8px rgba(0, 0, 0, 0.30)",
+    shadow_hover="0 8px 20px rgba(16, 185, 129, 0.16)",
     plotly_template="plotly_dark",
-    chart_grid_x="rgba(58, 65, 73, 0.45)",
-    chart_grid_y="rgba(58, 65, 73, 0.68)",
-    chart_tooltip_bg="#1D2024",
-    chart_tooltip_border="#3A4149",
-    chart_tooltip_fg="#FFFFFF",
-    cone_fill="rgba(54, 179, 126, 0.22)",
-    category_palette=("#36B37E", "#5C9CE6", "#F4B942", "#A78BFA", "#38BDF8"),
+    chart_grid_x="rgba(43, 73, 56, 0.55)",
+    chart_grid_y="rgba(55, 105, 80, 0.65)",
+    chart_tooltip_bg="#0E1C15",
+    chart_tooltip_border="#22C55E",
+    chart_tooltip_fg="#F0FAF4",
+    cone_fill="rgba(34, 197, 94, 0.24)",
+    category_palette=("#22C55E", "#10B981", "#5C9CE6", "#F4B942", "#2DD4BF"),
 )
 
 # Backward-compatible dark-palette constants preserved for external imports
@@ -299,9 +299,9 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
     """Inject cohesive Light/Dark SaaS CSS variables and component styles across all 7 pages."""
     p = get_theme_palette(theme_mode)
     color_scheme = "dark" if p.mode == "dark" else "light"
-    table_header_bg = "#F8FAFC" if p.mode == "light" else "#1D2024"
-    table_row_hover = "rgba(22, 163, 74, 0.05)" if p.mode == "light" else "rgba(54, 179, 126, 0.08)"
-    scrollbar_thumb = "#CBD5E1" if p.mode == "light" else "#3A4149"
+    table_header_bg = "#ECF7F0" if p.mode == "light" else "#101F18"
+    table_row_hover = "rgba(22, 163, 74, 0.08)" if p.mode == "light" else "rgba(34, 197, 94, 0.10)"
+    scrollbar_thumb = "#96CCA8" if p.mode == "light" else "#2F5944"
 
     st.markdown(
         f"""
@@ -344,9 +344,12 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             --text-color: {p.text_primary};
         }}
 
-        /* Page & Header Surfaces — Transparent compact header prevents top widget clipping */
+        /* Page & Header Surfaces — Eco-fresh emerald ambiance with clean top alignment */
         html, body, .stApp, [data-testid="stAppViewContainer"] {{
             background-color: var(--zw-bg-main) !important;
+            background-image:
+                radial-gradient(circle at 10% 0%, var(--zw-green-soft) 0%, transparent 40%),
+                radial-gradient(circle at 92% 6%, var(--zw-green-soft) 0%, transparent 34%) !important;
             color: var(--zw-text-primary) !important;
             overflow-x: hidden !important;
         }}
@@ -391,6 +394,7 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
         section[data-testid="stSidebar"] {{
             background-color: var(--zw-bg-sidebar) !important;
             border-right: 1px solid var(--zw-border) !important;
+            border-top: 3px solid var(--zw-green) !important;
         }}
         @media (min-width: 992px) {{
             section[data-testid="stSidebar"][aria-expanded="true"] {{
@@ -922,7 +926,7 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             box-shadow: 0 6px 16px var(--zw-green-soft);
         }}
         .zw-auth-hero {{
-            background: linear-gradient(135deg, var(--zw-bg-card) 0%, var(--zw-bg-elevated) 100%);
+            background: linear-gradient(135deg, var(--zw-bg-card) 0%, var(--zw-bg-elevated) 55%, var(--zw-green-soft) 100%);
             border: 1px solid var(--zw-border);
             border-top: 4px solid var(--zw-green);
             border-radius: 14px;
@@ -1045,7 +1049,7 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             line-height: 1.55;
         }}
         .zw-welcome-banner {{
-            background: linear-gradient(135deg, var(--zw-bg-card) 0%, var(--zw-bg-elevated) 100%);
+            background: linear-gradient(135deg, var(--zw-bg-card) 0%, var(--zw-bg-elevated) 55%, var(--zw-green-soft) 100%);
             border: 1px solid var(--zw-border);
             border-left: 4px solid var(--zw-green);
             border-radius: var(--zw-radius-card);
@@ -1208,8 +1212,9 @@ def inject_saas_styles(theme_mode: str | None = None) -> ThemePalette:
             font-size: 0.89rem;
             font-weight: 600;
             color: var(--zw-text-primary);
-            background-color: var(--zw-bg-elevated);
+            background-color: var(--zw-green-soft);
             border: 1px solid var(--zw-border);
+            border-left: 3px solid var(--zw-green);
             border-radius: 8px;
             padding: 7px 11px;
             margin-top: 9px;
